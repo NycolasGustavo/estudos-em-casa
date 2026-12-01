@@ -1927,6 +1927,7 @@ async function telaMeEnsina(itemId) {
   function terminouDeFalar(auto) {
     pararRec();
     setTimeout(() => {
+      if (st.fase !== "falar") return; // ela tocou em "não sei" nesse meio tempo
       irRevisar();
       if (contaPalavras(st.texto) < 2) { L.diz("Hmm, não consegui ouvir direito. Quer falar de novo ou escrever?"); return; }
       L.diz(`${auto ? "Parece que você terminou! " : ""}Entendi! Confere o que eu escrevi. Se alguma palavra saiu errada, é só corrigir.`, null, `${auto ? "Parece que você terminou! " : ""}Entendi! Confere o que eu escrevi e toque em pode ver.`);
@@ -1959,8 +1960,23 @@ async function telaMeEnsina(itemId) {
       else L.diz(esc(e.message));
     }
   }
+  // ela disse que não sabe: o Lumi aceita, guarda a dúvida para os adultos e termina, sem nota e sem repetir
+  async function naoSei() {
+    pararRec(); L.calar();
+    const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
+    st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("oi");
+    const corpoReq = { acao: "avaliar", modo: "aula", naoSei: true, n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
+    let r = null;
+    try { r = await chamaMeEnsina(corpoReq); } catch (e) { if (sess.papel === "adulto") toast(e.message); }
+    st.res[st.i] = { naoSoube: true, teste: !!(r && r.teste), guardado: !!(r && r.gravado) };
+    if (r && !r.teste) cache.aluna = null;
+    st.fase = "fim"; desenha(); L.estado("feliz");
+    L.diz("Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!",
+      null, "Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!");
+  }
   function fraseFim() {
-    const ns = st.res.filter(Boolean).map(r => r.nota);
+    const ns = st.res.filter(r => r && !r.naoSoube).map(r => r.nota);
     return ns.length ? `Pronto! Você me ensinou ${ns.length === 1 ? "uma coisa" : (["", "", "duas", "três", "quatro", "cinco"][ns.length] || ns.length) + " coisas"} hoje. Ensinar é o melhor jeito de aprender. Obrigado, ${nome || "professora"}!` : "Pronto! Até a próxima!";
   }
   function corpoHtml() {
@@ -1977,19 +1993,20 @@ async function telaMeEnsina(itemId) {
     }
     if (st.fase === "fim") {
       const rs = st.res.filter(Boolean);
-      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>Nota ${st.res[k].nota} de 10</b></div>` : "").join("")}</div>` : ""}
-      ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem as explicações no painel.</p>` : ""}
+      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>${st.res[k].naoSoube ? "Você disse que não sabia. Tudo bem!" : `Nota ${st.res[k].nota} de 10`}</b></div>` : "").join("")}</div>` : ""}
+      ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.some(r => r.naoSoube && !r.guardado) ? `<p class="muted small">Conte para um adulto qual parte você não soube.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem no painel.</p>` : ""}
       <a class="btn" href="${volta}">Voltar para o Hoje</a>`;
     }
     const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">${n > 1 ? `Pergunta ${st.i + 1} de ${n}` : "Me ensina"}${st.seg ? " · de outro jeito" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
     if (st.fase === "pergunta" || st.fase === "ouvir" || st.fase === "seguir") return `${topo}<p class="muted small me-dica">${st.fase === "ouvir" ? "Já vou começar a ouvir..." : "O Lumi está falando. Escute com atenção."}</p>
       <div class="row" style="justify-content:center"><button class="ghost" id="me-pular">${st.fase === "pergunta" ? "Já entendi" : "Pular a fala"}</button></div>`;
     if (st.fase === "pensar") { const restP = Math.max(0, PENSE - decorrido()); return `${topo}<div class="cv-relogio">${restP}</div>
-      <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button>`; }
+      <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button>
+      <div class="row" style="justify-content:center"><button class="ghost" id="me-naosei">Não sei responder</button></div>`; }
     if (st.fase === "falar") return `${topo}
       <div class="cv-gravando"><span class="cv-ponto"></span> O Lumi está ouvindo... <b>${fmt(Math.max(0, lim() - decorrido()))}</b></div>
       <div class="cv-txt" id="cv-txt"></div>
-      <button id="me-parar">Terminei de explicar</button>`;
+      <div class="row between"><button class="ghost" id="me-naosei">Não sei responder</button><button id="me-parar">Terminei de explicar</button></div>`;
     if (st.fase === "avaliando") return `${topo}<p class="muted small me-dica">O Lumi está lendo a sua explicação...</p>`;
     if (st.fase === "resultado") {
       const r = st.res[st.i], ult = st.i + 1 >= n;
@@ -2001,7 +2018,8 @@ async function telaMeEnsina(itemId) {
       ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
       <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(st.texto.trim())}</textarea>
       ${st.erro && sess.papel === "adulto" ? `<p class="aviso-cv">${esc(st.erro)}</p>` : ""}
-      <div class="row between">${!st.semVoz && st.refez < 1 ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div>`;
+      <div class="row between">${!st.semVoz && st.refez < 1 && !st.erro ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div>
+      <div class="row" style="justify-content:center">${st.erro ? `<a class="btn ghost" href="${volta}">Deixar para depois</a>` : ""}<button class="ghost" id="me-naosei">Não sei responder</button></div>`;
   }
   function desenha() { corpo.innerHTML = corpoHtml(); if (st.fase === "falar") mostraTexto(); }
   st.timer = setInterval(() => {
@@ -2032,14 +2050,15 @@ async function telaMeEnsina(itemId) {
     if (id === "me-parar") terminouDeFalar(false);
     if (id === "me-refazer") { st.refez++; st.erro = ""; irFalar(); }
     if (id === "me-enviar") enviar();
+    if (id === "me-naosei") naoSei();
     if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, `Nota ${r.nota} de 10. ${r.devolutiva}`); }
     if (id === "me-prox") abrir(st.i + 1);
   };
   desenha();
   if (!perguntas.length) { L.diz("Hoje não tem pergunta do Me ensina no plano. Até amanhã!"); return; }
   const n = perguntas.length;
-  L.diz(`Oi${nome ? ", " + nome : ""}! Eu sou o <b>Lumi</b>. Hoje você vai me contar <b>o que aprendeu na aula</b>, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Quando estiver pronta, toque em <b>Vamos!</b>`,
-    null, `Oi${nome ? ", " + nome : ""}! Eu sou o Lumi. Hoje você vai me contar o que aprendeu na aula, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Quando estiver pronta, toque em vamos.`);
+  L.diz(`Oi${nome ? ", " + nome : ""}! Eu sou o <b>Lumi</b>. Hoje você vai me contar <b>o que aprendeu na aula</b>, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem: é só tocar em <b>Não sei responder</b>. Quando estiver pronta, toque em <b>Vamos!</b>`,
+    null, `Oi${nome ? ", " + nome : ""}! Eu sou o Lumi. Hoje você vai me contar o que aprendeu na aula, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem, é só tocar em não sei responder. Quando estiver pronta, toque em vamos.`);
 }
 
 /* tabuada relâmpago */
