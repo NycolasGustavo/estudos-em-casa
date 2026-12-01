@@ -1692,14 +1692,16 @@ async function telaConversa(itemId) {
 }
 
 /* ---------- Me ensina por voz: ela explica, o navegador transcreve e o Claude avalia (função avaliar-meensina) ---------- */
+// a Isabella nunca vê erro técnico: só um aviso que ela consegue repetir para um adulto
+const AVISO_ME_ENSINA = "Não consegui ouvir a sua explicação agora. Chame um adulto e conte que o Me ensina não funcionou.";
 async function chamaMeEnsina(corpo) {
   const cfg = window.ESTUDOS || {};
   let r;
   try {
     const res = await fetch(cfg.url + "/functions/v1/avaliar-meensina", { method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.chave, Authorization: "Bearer " + cfg.chave }, body: JSON.stringify(Object.assign({ token: sess && sess.token }, corpo)) });
     r = await res.json();
-  } catch (e) { throw new Error("Sem conexão com o servidor. Confira a internet e tente de novo."); }
-  if (!r || !r.ok) throw new Error((r && r.erro) || "Algo deu errado.");
+  } catch (e) { throw new Error(sess && sess.papel === "adulto" ? "Sem conexão com o servidor da avaliação." : AVISO_ME_ENSINA); }
+  if (!r || !r.ok) throw new Error(sess && sess.papel === "adulto" ? ((r && r.erro) || "Algo deu errado.") : AVISO_ME_ENSINA);
   return r;
 }
 async function telaMeEnsina(itemId) {
@@ -1710,7 +1712,7 @@ async function telaMeEnsina(itemId) {
   app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p class="muted">Carregando as perguntas...</p></div></div>`;
   let dados;
   try { dados = await chamaMeEnsina({ acao: "perguntas" }); }
-  catch (e) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p>${esc(e.message)}</p><a class="btn" href="${volta}">Voltar</a></div></div>`; return; }
+  catch (e) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1>${isaBalao("preocupada", esc(e.message), 64)}<a class="btn" href="${volta}">Voltar</a></div></div>`; return; }
   const perguntas = dados.perguntas || [], feitas = dados.feitas || {};
   const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
   const q = () => perguntas[st.i];
@@ -1824,7 +1826,7 @@ async function telaMeEnsina(itemId) {
     return `<div class="tab-wrap"><div class="tab-card stack">${topo}
       ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que eu entendi. Se alguma palavra saiu errada, corrija escrevendo:</p>`}
       <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(texto)}</textarea>
-      ${st.erro ? `<p class="aviso-cv">Não consegui avaliar: ${esc(st.erro)}</p>` : ""}
+      ${st.erro ? (sess.papel === "adulto" ? `<p class="aviso-cv">${esc(st.erro)}</p>` : isaBalao("preocupada", esc(st.erro), 54)) : ""}
       <div class="row between">${!st.semVoz && st.refez < 1 ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div></div></div>`;
   }
   function desenha() { app.innerHTML = tela(); if (st.fase === "falar") mostraTexto(); }
