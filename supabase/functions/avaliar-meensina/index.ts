@@ -179,6 +179,20 @@ Deno.serve(async (req: Request) => {
 
     if (body.modo === "aula") {
       const teste = papel === "adulto";
+      // ela disse que não sabe responder: aceita sem nota, guarda a dúvida para os adultos e o item conta como feito
+      if (body.naoSei === true) {
+        let gravado = null;
+        if (!teste && perguntas.length) {
+          const reg = { pergunta: seg?.pergunta ? PERGUNTA_AULA + " / " + seg.pergunta : PERGUNTA_AULA, fala: [fala, seg?.fala].filter(Boolean).join(" || "), naoSoube: true, modo: "aula", voz: body.voz !== false, segundos: lim(body.segundos, 0, 900), em: new Date().toISOString() };
+          for (const q of perguntas) {
+            const g = await sb.rpc("ia_gravar_meensina", { p_dia: dia, p_n: q.n, p_reg: q.n === perguntas[0].n ? reg : { pergunta: "(ela disse que não sabia)", modo: "aula", naoSoube: true, em: reg.em }, p_quem: nome });
+            if (g.error) { console.error(JSON.stringify({ meensina_erro: { codigo: "gravar", msg: g.error.message } })); break; }
+            gravado = g.data;
+          }
+        }
+        console.log(JSON.stringify({ meensina: { modo: "aula", etapa: "nao_sei", teste } }));
+        return j({ ok: true, final: true, teste, naoSoube: true, gravado });
+      }
       try {
         if (!seg) {
           const r = await chamaClaude(new Anthropic(), modelo, SISTEMA_AULA_ESCOLHE, `O que ela contou da aula: "${fala || "(ficou em silêncio)"}"`, ESQUEMA_ESCOLHE);
