@@ -100,6 +100,38 @@ export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p
   return { avaliacao: normaliza(JSON.parse(txt) as Avaliacao, !!seg), uso: msg.usage };
 }
 
+// Me ensina da aula (sem gabarito): 1) ela conta o que aprendeu; 2) o Lumi escolhe uma parte e pede outra explicação; 3) avaliação gentil
+export const PERGUNTA_AULA = "O que você aprendeu na aula hoje?";
+export const SISTEMA_AULA_ESCOLHE = `Você é o Lumi, um robozinho amigo da Isabella (10 anos, 4º ano). Ela acabou de contar, falando, o que aprendeu na aula hoje. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
+Escolha UMA coisa do que ela contou (a que dá para explicar melhor) e peça que ela explique de outro jeito, como se você não soubesse nada. Pode sugerir um exemplo começando com "Por exemplo,".
+Escreva o pedido com no máximo 25 palavras, frases curtas, palavras de 4º ano, sem pegadinha e sem emojis.
+Se ela não contou nada que dê para explicar, peça com carinho que ela conte uma coisa só da aula, dando um exemplo de matéria.`;
+export const ESQUEMA_ESCOLHE = { type: "object", properties: { tema: { type: "string" }, pedido: { type: "string" } }, required: ["tema", "pedido"], additionalProperties: false };
+export const SISTEMA_AULA_AVALIA = `Você é a tutora do "Me ensina" da Isabella (10 anos, 4º ano de escola pública). Ela contou o que aprendeu na aula e depois explicou uma parte de outro jeito. Não existe gabarito: avalie com gentileza a explicação dela. A fala vem de reconhecimento de voz: seja tolerante com palavras trocadas.
+Perfil: inteligente, boa memória auditiva; atenção e memória operacional abaixo da média; responde rápido. Aprende melhor com frases curtas e concretas.
+Critérios:
+- conceito (0 a 4): clareza. Dá para entender o que ela quis dizer?
+- porque (0 a 3): explicou o porquê ou os passos, e não só o nome da coisa.
+- vocabulario (0 a 2): usou um exemplo ou palavras da matéria.
+- resultado (0 ou 1): o que ela disse está certo. Se não der para saber, dê 1.
+nota = soma dos quatro (0 a 10). Seja generosa com quem tentou explicar de verdade.
+seguimento = "" sempre.
+devolutiva: 1 ou 2 frases curtas para ela, carinhosas e específicas, com palavras de 4º ano: o que ficou bom e uma coisa para melhorar. Sem bronca, sem pegadinha, sem emojis.
+erro_conceito: só se ela disse algo claramente errado, com a forma certa, curto; senão "".
+para_adultos: 1 frase objetiva para os adultos sobre o que ela contou da aula e como explicou.
+Não invente o que ela não disse. Nada de diagnóstico.`;
+async function chamaClaude(client: Anthropic, modelo: string, sistema: string, conteudo: string, esquema: unknown) {
+  const msg = await client.messages.create({
+    model: modelo, max_tokens: 2000, system: sistema,
+    messages: [{ role: "user", content: conteudo }],
+    // deno-lint-ignore no-explicit-any
+    output_config: { format: { type: "json_schema", schema: esquema } } as any,
+  });
+  if (msg.stop_reason === "refusal") throw new Error("A avaliação foi recusada pelo modelo.");
+  const txt = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+  return { dados: JSON.parse(txt), uso: msg.usage };
+}
+
 // traduz uma falha da API do Claude: o motivo técnico vai para o log e para o adulto; a aluna vê só um aviso simples
 const AVISO_ALUNA = "Não consegui ouvir a sua explicação agora. Chame um adulto e conte que o Me ensina não funcionou.";
 export function classificaErro(e: unknown) {
@@ -140,12 +172,43 @@ Deno.serve(async (req: Request) => {
     if (body.acao !== "avaliar") return j({ ok: false, erro: "Ação desconhecida." }, 400);
     if (!temChave) return j({ ok: false, codigo: "sem_chave", erro: papel === "adulto" ? "A chave do Claude não está configurada." : AVISO_ALUNA });
 
-    const p = perguntas.find((x) => x.n === Number(body.n));
-    if (!p) return j({ ok: false, erro: "Pergunta não encontrada." }, 404);
     const fala = limpa(body.fala);
     const seg = body.seguimento && typeof body.seguimento === "object"
       ? { pergunta: limpa(body.seguimento.pergunta, 300), fala: limpa(body.seguimento.fala) } : undefined;
     const modelo = Deno.env.get("MODELO_MEENSINA") ?? "claude-haiku-5-5";
+
+    if (body.modo === "aula") {
+      const teste = papel === "adulto";
+      try {
+        if (!seg) {
+          const r = await chamaClaude(new Anthropic(), modelo, SISTEMA_AULA_ESCOLHE, `O que ela contou da aula: "${fala || "(ficou em silêncio)"}"`, ESQUEMA_ESCOLHE);
+          console.log(JSON.stringify({ meensina: { modo: "aula", etapa: "escolhe", modelo, entrada: r.uso.input_tokens, saida: r.uso.output_tokens, teste } }));
+          return j({ ok: true, final: false, teste, seguimento: limpa(r.dados.pedido, 300) });
+        }
+        const r = await chamaClaude(new Anthropic(), modelo, SISTEMA_AULA_AVALIA,
+          [`O que ela contou da aula: "${fala || "(ficou em silêncio)"}"`, `O que o Lumi pediu: ${seg.pergunta}`, `A explicação dela de outro jeito: "${seg.fala || "(ficou em silêncio)"}"`].join("\n"), ESQUEMA);
+        const avaliacao = normaliza(r.dados as Avaliacao, true);
+        let gravado = null;
+        if (!teste && perguntas.length) {
+          // o plano tem as perguntas antigas: a explicação da aula vale para todas, assim o item conta como feito
+          const reg = { pergunta: PERGUNTA_AULA + " / " + seg.pergunta, fala: fala + " || " + seg.fala, ...avaliacao, modo: "aula", seguimentoFeito: seg, voz: body.voz !== false, segundos: lim(body.segundos, 0, 900), modelo, em: new Date().toISOString() };
+          for (const q of perguntas) {
+            const g = await sb.rpc("ia_gravar_meensina", { p_dia: dia, p_n: q.n, p_reg: q.n === perguntas[0].n ? reg : { pergunta: "(valeu a explicação da aula)", modo: "aula", nota: avaliacao.nota, devolutiva: avaliacao.devolutiva, em: reg.em }, p_quem: nome });
+            if (g.error) { console.error(JSON.stringify({ meensina_erro: { codigo: "gravar", msg: g.error.message } })); break; }
+            gravado = g.data;
+          }
+        }
+        console.log(JSON.stringify({ meensina: { modo: "aula", etapa: "avalia", modelo, entrada: r.uso.input_tokens, saida: r.uso.output_tokens, teste } }));
+        return j({ ok: true, final: true, teste, nota: avaliacao.nota, criterios: avaliacao.criterios, devolutiva: avaliacao.devolutiva, seguimento: "", gravado });
+      } catch (e) {
+        const c = classificaErro(e);
+        console.error(JSON.stringify({ meensina_erro: { codigo: c.codigo, status: c.status, tipo: c.tipo, modelo, modo: "aula" } }));
+        return j({ ok: false, codigo: c.codigo, erro: papel === "adulto" ? c.adulto : AVISO_ALUNA }, 502);
+      }
+    }
+
+    const p = perguntas.find((x) => x.n === Number(body.n));
+    if (!p) return j({ ok: false, erro: "Pergunta não encontrada." }, 404);
     let res;
     try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg); }
     catch (e) {
