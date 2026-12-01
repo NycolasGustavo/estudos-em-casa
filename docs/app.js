@@ -1692,36 +1692,189 @@ async function telaConversa(itemId) {
 }
 
 /* ---------- Me ensina por voz: ela explica, o navegador transcreve e o Claude avalia (função avaliar-meensina) ---------- */
+// a Isabella nunca vê erro técnico: só um aviso que ela consegue repetir para um adulto
+const AVISO_ME_ENSINA = "Não consegui ouvir a sua explicação agora. Chame um adulto e conte que o Me ensina não funcionou.";
 async function chamaMeEnsina(corpo) {
   const cfg = window.ESTUDOS || {};
   let r;
   try {
     const res = await fetch(cfg.url + "/functions/v1/avaliar-meensina", { method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.chave, Authorization: "Bearer " + cfg.chave }, body: JSON.stringify(Object.assign({ token: sess && sess.token }, corpo)) });
     r = await res.json();
-  } catch (e) { throw new Error("Sem conexão com o servidor. Confira a internet e tente de novo."); }
-  if (!r || !r.ok) throw new Error((r && r.erro) || "Algo deu errado.");
+  } catch (e) { throw new Error(sess && sess.papel === "adulto" ? "Sem conexão com o servidor da avaliação." : AVISO_ME_ENSINA); }
+  if (!r || !r.ok) throw new Error(sess && sess.papel === "adulto" ? ((r && r.erro) || "Algo deu errado.") : AVISO_ME_ENSINA);
   return r;
 }
+/* ---------- Lumi: o robozinho que conversa por voz com ela no Me ensina ----------
+   Desenho próprio (SVG low-poly), animado só com transform e opacity para ficar leve no Chrome. */
+const LUMI_VOZ = { v: null, pronta: false };
+function escolheVozLumi() {
+  const s = window.speechSynthesis; if (!s) return null;
+  const vs = s.getVoices().filter(v => v.lang && v.lang.replace("_", "-").toLowerCase().startsWith("pt-br"));
+  if (!vs.length) return null;
+  // a mais natural primeiro: vozes neurais do Edge, depois a do Google no Chrome, depois as do sistema
+  const nota = v => { const n = v.name.toLowerCase(); return (/natural|neural/.test(n) ? 8 : 0) + (/online/.test(n) ? 3 : 0) + (/google/.test(n) ? 6 : 0) + (/francisca|thalita|luciana|maria|vitoria|leila/.test(n) ? 2 : 0) + (v.localService ? 0 : 1); };
+  return vs.sort((a, b) => nota(b) - nota(a))[0];
+}
+function vozLumi() {
+  if (!LUMI_VOZ.pronta) { LUMI_VOZ.v = escolheVozLumi(); LUMI_VOZ.pronta = !!LUMI_VOZ.v; }
+  return LUMI_VOZ.v;
+}
+try { window.speechSynthesis && window.speechSynthesis.addEventListener("voiceschanged", () => { LUMI_VOZ.pronta = false; }); } catch (e) { }
+// texto para a voz: tira marcação e quebra em frases (o Chrome corta falas longas)
+function frasesLumi(txt) {
+  const t = String(txt || "").replace(/<[^>]+>/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  return t ? t.match(/[^.!?]+[.!?]*\s*/g).map(x => x.trim()).filter(Boolean) : [];
+}
+function lumiSVG() {
+  // cabeça e corpo em leque de triângulos (efeito low-poly)
+  const leque = (cx, cy, pts, cls) => pts.map((p, k) => { const q = pts[(k + 1) % pts.length]; return `<polygon class="${cls}" style="--f:${[0.2, 0.32, 0.14, 0.26, 0.38, 0.18][k % 6]}" points="${cx},${cy} ${p[0]},${p[1]} ${q[0]},${q[1]}"/>`; }).join("");
+  const cab = []; for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; cab.push([+(80 + Math.cos(a) * 52).toFixed(1), +(62 + Math.sin(a) * 45).toFixed(1)]); }
+  const corpo = [[60, 116], [80, 110], [100, 116], [104, 132], [94, 152], [80, 168], [66, 152], [56, 132]];
+  return `<svg class="lumi-svg" viewBox="0 0 160 186" aria-hidden="true">
+    <g class="l-anel"><circle cx="80" cy="64" r="64"/><circle cx="80" cy="64" r="76"/></g>
+    <g class="l-orbita"><circle cx="80" cy="-6" r="4"/><circle cx="150" cy="64" r="3"/><circle cx="12" cy="90" r="3.5"/></g>
+    <g class="l-corpo">${leque(80, 136, corpo, "l-tri")}
+      <g class="l-braco l-be"><polygon class="l-tri" style="--f:.3" points="58,122 38,130 44,140 60,132"/></g>
+      <g class="l-braco l-bd"><polygon class="l-tri" style="--f:.3" points="102,122 122,130 116,140 100,132"/></g>
+    </g>
+    <g class="l-cabeca">
+      <line class="l-antena" x1="80" y1="18" x2="80" y2="6"/><circle class="l-ponta" cx="80" cy="5" r="4.5"/>
+      <circle class="l-orelha" cx="27" cy="62" r="8"/><circle class="l-orelha" cx="133" cy="62" r="8"/>
+      ${leque(80, 62, cab, "l-tri")}
+      <rect class="l-visor" x="42" y="40" width="76" height="46" rx="20"/>
+      <g class="l-olhos"><g class="l-pisca">
+        <circle class="l-brilho" cx="63" cy="62" r="13"/><circle class="l-brilho" cx="97" cy="62" r="13"/>
+        <circle class="l-olho" cx="63" cy="62" r="8"/><circle class="l-olho" cx="97" cy="62" r="8"/>
+        <path class="l-feliz" d="M54 65q9-11 18 0M88 65q9-11 18 0"/>
+        <path class="l-sobr" d="M54 50l15 4M106 50l-15 4"/>
+      </g></g>
+      <rect class="l-boca" x="73" y="76" width="14" height="4" rx="2"/>
+    </g>
+  </svg>`;
+}
+function criaLumi(cena) {
+  const reduz = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  cena.innerHTML = `<div class="lumi-deco" aria-hidden="true"><i style="--x:8%;--y:14%;--d:0s"></i><i style="--x:76%;--y:10%;--d:-2s"></i><i style="--x:84%;--y:56%;--d:-4s"></i><i style="--x:4%;--y:60%;--d:-1s"></i>${Array.from({ length: 10 }, (_, k) => `<b style="--x:${(k * 37) % 100}%;--y:${(k * 53) % 90}%;--d:-${k * 0.7}s"></b>`).join("")}</div>
+    <button type="button" class="lumi" id="lumi" aria-label="Lumi, o robozinho. Toque para brincar."><span class="l-luz"></span>${lumiSVG()}<span class="l-sombra"></span></button>
+    <div class="lumi-balao" id="lumi-balao" aria-live="polite"></div><div class="lumi-confete" aria-hidden="true"></div>`;
+  const el = $("#lumi", cena), balao = $("#lumi-balao", cena), conf = $(".lumi-confete", cena);
+  const L = { el, base: "oi", falando: false, fila: 0, txt: "" };
+  L.estado = s => { if (L.base === s) return; el.classList.remove("oi", "ouvindo", "pensando", "feliz", "preocupado"); el.classList.add(s); L.base = s; };
+  L.vol = v => { el.style.setProperty("--vol", Math.max(0, Math.min(1, v)).toFixed(2)); };
+  L.balao = html => { if (L.txt === html) return; L.txt = html; balao.classList.remove("entra"); void balao.offsetWidth; balao.innerHTML = html; balao.classList.add("entra"); };
+  L.calar = () => { L.fila++; try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } L.falando = false; el.classList.remove("fala"); };
+  // mostra no balão e fala em voz alta; "depois" roda quando a fala termina (ou logo, sem voz)
+  L.diz = (html, depois, falado) => {
+    L.balao(html); L.calar();
+    const meu = ++L.fila, s = window.speechSynthesis, fr = frasesLumi(falado != null ? falado : html);
+    const fim = () => { if (meu !== L.fila) return; L.falando = false; el.classList.remove("fala"); depois && depois(); };
+    if (!s || !fr.length) { setTimeout(fim, 600); return; }
+    L.falando = true; el.classList.add("fala");
+    let k = 0;
+    const prox = () => {
+      if (meu !== L.fila) return;
+      if (k >= fr.length) return fim();
+      const u = new SpeechSynthesisUtterance(fr[k++]), v = vozLumi();
+      u.lang = "pt-BR"; u.rate = 1; u.pitch = 1.15; if (v) u.voice = v;
+      // o Chrome às vezes não avisa o fim da fala: um relógio de segurança evita travar a conversa
+      let feito = false; const seg = setTimeout(() => { if (!feito) { feito = true; prox(); } }, 2500 + u.text.length * 95);
+      u.onend = u.onerror = () => { if (feito) return; feito = true; clearTimeout(seg); prox(); };
+      u.onboundary = () => { el.classList.remove("silaba"); void el.offsetWidth; el.classList.add("silaba"); };
+      try { s.speak(u); } catch (e) { feito = true; clearTimeout(seg); fim(); }
+    };
+    prox();
+  };
+  L.confete = () => {
+    if (reduz) return;
+    const cores = ["#7FD6FF", "#FFD34A", "#FF8AC8", "#8CF5B5", "#FFFFFF"];
+    conf.innerHTML = Array.from({ length: 18 }, (_, k) => `<i style="--a:${Math.round(k * 20 + Math.random() * 12)}deg;--r:${90 + Math.round(Math.random() * 70)}px;--c:${cores[k % 5]};--d:${(Math.random() * 0.15).toFixed(2)}s"></i>`).join("");
+    clearTimeout(L._c); L._c = setTimeout(() => { conf.innerHTML = ""; }, 1700);
+  };
+  L.boing = () => { el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing"); };
+  // os olhos acompanham o dedo ou o mouse (um quadro por vez)
+  let pend = null;
+  cena.addEventListener("pointermove", ev => {
+    if (reduz) return;
+    if (pend) { pend = ev; return; } pend = ev;
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect(), dx = pend.clientX - (r.left + r.width / 2), dy = pend.clientY - (r.top + r.height * 0.35), d = Math.hypot(dx, dy) || 1;
+      el.style.setProperty("--ox", (dx / d * Math.min(5, d / 30)).toFixed(1)); el.style.setProperty("--oy", (dy / d * Math.min(4, d / 30)).toFixed(1));
+      pend = null;
+    });
+  });
+  cena.addEventListener("pointerleave", () => { el.style.setProperty("--ox", 0); el.style.setProperty("--oy", 0); });
+  L.estado("oi"); el.classList.add("oi");
+  return L;
+}
+// volume da voz dela para o Lumi pulsar; no celular usa só o reconhecimento de voz (o microfone duplo pode falhar)
+function medidorVoz(L) {
+  const M = { ok: false, st: null, ctx: null, raf: 0, nivel: 0 };
+  const movel = /Android|iPhone|iPad/i.test(navigator.userAgent || "");
+  M.iniciar = async () => {
+    M.parar(); M.ativo = true;
+    if (movel || M.desligado || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return;
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!M.ativo) { st.getTracks().forEach(t => t.stop()); return; }
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser();
+      an.fftSize = 512; ctx.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.fftSize); let ult = -1;
+      M.st = st; M.ctx = ctx; M.ok = true; try { ctx.resume && ctx.resume(); } catch (e) { }
+      const passo = () => {
+        an.getByteTimeDomainData(buf);
+        let s = 0; for (let k = 0; k < buf.length; k += 4) { const x = (buf[k] - 128) / 128; s += x * x; }
+        const alvo = Math.min(1, Math.sqrt(s / (buf.length / 4)) * 6);
+        M.nivel += (alvo - M.nivel) * (alvo > M.nivel ? 0.5 : 0.12);
+        if (Math.abs(M.nivel - ult) > 0.02) { ult = M.nivel; L.vol(M.nivel); }
+        M.raf = requestAnimationFrame(passo);
+      };
+      passo();
+    } catch (e) { M.desligado = true; }
+  };
+  // sem medidor: cada pedacinho reconhecido dá um pulso que vai sumindo
+  M.pulso = () => {
+    if (M.ok) return;
+    M.nivel = 0.8; L.vol(M.nivel); cancelAnimationFrame(M.raf);
+    const cai = () => { M.nivel *= 0.9; L.vol(M.nivel); if (M.nivel > 0.03) M.raf = requestAnimationFrame(cai); else L.vol(0); };
+    M.raf = requestAnimationFrame(cai);
+  };
+  M.parar = () => {
+    M.ativo = false; cancelAnimationFrame(M.raf); M.raf = 0; M.ok = false; M.nivel = 0; L.vol(0);
+    try { M.st && M.st.getTracks().forEach(t => t.stop()); } catch (e) { } try { M.ctx && M.ctx.close(); } catch (e) { }
+    M.st = null; M.ctx = null;
+  };
+  return M;
+}
+const LUMI_CARINHO = ["Hihi, faz cócegas!", "Eu adoro aprender com você!", "Bip bop! Estou pronto.", "Sabia que eu fico mais brilhante quando você me ensina?", "Oba, um toquinho!", "Você é a minha professora favorita!"];
+
 async function telaMeEnsina(itemId) {
   app.className = "wrap";
   const volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const PENSE = 10, LIM = 120, LIM_SEG = 60;
-  app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p class="muted">Carregando as perguntas...</p></div></div>`;
+  const PENSE = 10, LIM = 120, LIM_SEG = 60, SILENCIO = 6;
+  const nome = sess.papel === "adulto" ? "" : "Isabella";
+  app.innerHTML = `<div class="tab-wrap"><div class="tab-card me-card stack"><div class="me-cena" id="me-cena"></div><div id="me-corpo" class="stack"><p class="muted">Carregando as perguntas...</p></div></div></div>`;
+  const L = criaLumi($("#me-cena")), M = medidorVoz(L), corpo = $("#me-corpo");
+  L.balao("Só um instantinho...");
+  L.estado("pensando");
   let dados;
   try { dados = await chamaMeEnsina({ acao: "perguntas" }); }
-  catch (e) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p>${esc(e.message)}</p><a class="btn" href="${volta}">Voltar</a></div></div>`; return; }
+  catch (e) {
+    L.estado("preocupado"); L.diz(esc(e.message));
+    corpo.innerHTML = `<a class="btn" href="${volta}">Voltar</a>`; return;
+  }
+  L.estado("oi");
   const perguntas = dados.perguntas || [], feitas = dados.feitas || {};
-  const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
+  const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, ultFala: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
   const q = () => perguntas[st.i];
   const lim = () => (st.seg ? LIM_SEG : LIM);
   const decorrido = () => Math.floor((Date.now() - st.faseT0) / 1000);
   const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  function pararRec() { st.ouvindo = false; try { st.rec && st.rec.stop(); } catch (e) { } st.rec = null; }
-  function sair() { pararRec(); pararFala(); clearInterval(st.timer); }
+  function pararRec() { st.ouvindo = false; try { st.rec && st.rec.stop(); } catch (e) { } st.rec = null; M.parar(); }
+  function sair() { pararRec(); L.calar(); clearInterval(st.timer); }
   window.addEventListener("hashchange", sair, { once: true });
-  function iniciarRec() {
-    pararFala();
+  function iniciarRec(tentou) {
+    L.calar();
     const r = new SR(); r.lang = "pt-BR"; r.continuous = true; r.interimResults = true;
     r.onresult = ev => {
       let inter = "";
@@ -1729,122 +1882,163 @@ async function telaMeEnsina(itemId) {
         const x = ev.results[k];
         if (x.isFinal) st.texto = (st.texto ? st.texto + " " : "") + x[0].transcript.trim(); else inter += x[0].transcript;
       }
-      st.interim = inter; mostraTexto();
+      st.interim = inter; st.ultFala = Date.now(); M.pulso(); mostraTexto();
     };
     r.onerror = ev => {
+      if (ev.error === "audio-capture" && M.ok && !tentou) { M.desligado = true; M.parar(); pararRec(); st.ouvindo = true; iniciarRec(true); return; }
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") {
-        st.semVoz = true; pararRec(); st.fase = "revisar"; desenha();
+        st.semVoz = true; pararRec(); irRevisar();
         toast("O microfone não liberou. Escreva a explicação na caixa.");
       }
     };
     r.onend = () => { if (st.ouvindo && decorrido() < lim()) { try { r.start(); } catch (e) { } } };
-    try { r.start(); st.rec = r; st.ouvindo = true; } catch (e) { st.semVoz = true; st.fase = "revisar"; desenha(); }
+    try { r.start(); st.rec = r; st.ouvindo = true; st.ultFala = Date.now(); M.iniciar(); } catch (e) { st.semVoz = true; irRevisar(); }
   }
   function mostraTexto() {
     const el = $("#cv-txt"); if (!el) return;
     const t = (st.texto + (st.interim ? " " + st.interim : "")).trim();
-    el.innerHTML = t ? esc(t) : `<span class="muted">Comece a explicar...</span>`;
+    el.innerHTML = t ? esc(t) : `<span class="muted">Pode começar a explicar...</span>`;
   }
+  // a conversa: o Lumi fala, espera ela pensar, ouve, confere, avalia e responde
   function abrir(i) {
     pararRec(); st.i = i; st.texto = ""; st.interim = ""; st.refez = 0; st.seg = null; st.fala1 = ""; st.erro = "";
-    if (i >= perguntas.length) { st.fase = "fim"; desenha(); falar(fraseFim()); return; }
-    st.fase = "pensar"; st.faseT0 = Date.now(); st.qT0 = Date.now();
-    desenha(); falar(q().p);
+    if (i >= perguntas.length) {
+      st.fase = "fim"; desenha(); L.estado("feliz"); L.confete();
+      L.diz(fraseFim()); return;
+    }
+    st.fase = "pergunta"; st.qT0 = Date.now(); desenha(); L.estado("oi");
+    L.diz(`<span class="lb-k">Pergunta ${i + 1} de ${perguntas.length}</span>${esc(q().p)}`, irPensar, `${i ? "Agora a próxima. " : ""}${q().p}`);
   }
-  function falarDeNovo() { st.texto = ""; st.interim = ""; st.faseT0 = Date.now(); if (st.semVoz) { st.fase = "revisar"; desenha(); } else { st.fase = "falar"; desenha(); iniciarRec(); } }
+  function irPensar() {
+    st.fase = "pensar"; st.faseT0 = Date.now(); desenha(); L.estado("pensando");
+    L.diz("Pense no começo, no meio e no fim. E no porquê de cada passo. Eu espero!", null, "Pode pensar. Eu espero.");
+  }
+  function irFalar() {
+    st.texto = ""; st.interim = "";
+    if (st.semVoz) { irRevisar(); L.diz(st.seg ? "Escreva a resposta para mim aqui embaixo." : "Escreva a sua explicação para mim aqui embaixo."); return; }
+    st.fase = "ouvir"; desenha(); L.estado("oi");
+    L.diz("Pode falar! Estou ouvindo.", () => {
+      if (st.fase !== "ouvir") return;
+      st.fase = "falar"; st.faseT0 = Date.now(); desenha(); L.estado("ouvindo"); iniciarRec();
+    });
+  }
+  function irRevisar() { st.fase = "revisar"; desenha(); L.estado(st.erro ? "preocupado" : "oi"); }
+  function terminouDeFalar(auto) {
+    pararRec();
+    setTimeout(() => {
+      irRevisar();
+      if (contaPalavras(st.texto) < 2) { L.diz("Hmm, não consegui ouvir direito. Quer falar de novo ou escrever?"); return; }
+      L.diz(`${auto ? "Parece que você terminou! " : ""}Entendi! Confere o que eu escrevi. Se alguma palavra saiu errada, é só corrigir.`, null, `${auto ? "Parece que você terminou! " : ""}Entendi! Confere o que eu escrevi e toque em pode ver.`);
+    }, 400);
+  }
   async function enviar() {
     const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
-    if (contaPalavras(texto) < 2) { toast("Explique com pelo menos uma frase."); return; }
-    pararFala(); st.fase = "avaliando"; st.erro = ""; desenha();
-    const corpo = { acao: "avaliar", n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
-    if (st.seg) { corpo.fala = st.fala1; corpo.seguimento = { pergunta: st.seg, fala: texto }; } else corpo.fala = texto;
+    if (contaPalavras(texto) < 2) { L.boing(); L.diz("Explique com pelo menos uma frase, tá?"); return; }
+    L.calar(); st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("pensando");
+    L.diz("Hmm... deixa eu pensar na sua explicação.");
+    const corpoReq = { acao: "avaliar", n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
     try {
-      const r = await chamaMeEnsina(corpo);
+      const r = await chamaMeEnsina(corpoReq);
       if (!r.final && r.seguimento) {
         st.fala1 = texto; st.seg = r.seguimento; st.texto = ""; st.interim = ""; st.refez = 0;
-        st.fase = "seguir"; desenha(); falar(r.seguimento); return;
+        st.fase = "seguir"; desenha(); L.estado("oi");
+        L.diz(`Quase lá! Só mais uma coisinha: <b>${esc(r.seguimento)}</b>`, () => { if (st.fase === "seguir") irFalar(); }, `Quase lá! Só mais uma coisinha. ${r.seguimento}`);
+        return;
       }
-      st.res[st.i] = r; st.fase = "resultado"; desenha(); falar(r.devolutiva);
+      st.res[st.i] = r; st.fase = "resultado"; desenha();
+      const boa = r.nota >= 7;
+      L.estado(boa ? "feliz" : "oi"); if (boa) L.confete();
+      const abre = r.nota >= 9 ? "Uau!" : boa ? "Muito bem!" : r.nota >= 4 ? "Você está no caminho!" : "Vamos melhorar essa juntos?";
+      L.diz(`<span class="lb-nota">${r.nota}<small> de 10</small></span>${abre} ${esc(r.devolutiva)}`, null, `${abre} Nota ${r.nota} de 10. ${r.devolutiva}`);
       if (!r.teste) cache.aluna = null;
-    } catch (e) { st.erro = e.message; st.fase = "revisar"; st.texto = texto; desenha(); }
+    } catch (e) {
+      st.erro = e.message; st.texto = texto; irRevisar();
+      if (sess.papel === "adulto") L.diz("Algo deu errado na avaliação. O motivo está aqui embaixo.");
+      else L.diz(esc(e.message));
+    }
   }
   function fraseFim() {
     const ns = st.res.filter(Boolean).map(r => r.nota);
-    return ns.length ? `Pronto! Você explicou ${ns.length === 1 ? "uma pergunta" : ns.length + " perguntas"}. Obrigada por me ensinar!` : "Pronto!";
+    return ns.length ? `Pronto! Você me ensinou ${ns.length === 1 ? "uma coisa" : (["", "", "duas", "três", "quatro", "cinco"][ns.length] || ns.length) + " coisas"} hoje. Ensinar é o melhor jeito de aprender. Obrigado, ${nome || "professora"}!` : "Pronto! Até a próxima!";
   }
-  function tela() {
+  function corpoHtml() {
     const n = perguntas.length;
-    if (!n) return `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1>${isaBalao("oi", "Hoje não tem pergunta do Me ensina no plano.", 64)}<a class="btn" href="${volta}">Voltar</a></div></div>`;
+    if (!n) return `<a class="btn" href="${volta}">Voltar</a>`;
     if (st.fase === "intro") {
       const jaFeitas = perguntas.filter(p => feitas[p.n]).length;
-      return `<div class="tab-wrap"><div class="tab-card stack">
-      <h1>Me ensina</h1>
-      ${isaBalao("oi", `Hoje você vai me ensinar <b>${n === 1 ? "1 coisa" : n + " coisas"}</b>. Em cada uma:<br>1. <b>Pense ${PENSE} segundos</b> no começo, no meio e no fim.<br>2. <b>Explique em voz alta</b>, como se eu não soubesse nada. Diga o porquê de cada passo.<br>Eu escrevo o que você falar e depois te digo como ficou. O áudio não fica guardado.`, 72)}
-      ${jaFeitas ? `<p class="muted small">Você já explicou ${jaFeitas === n ? "tudo" : jaFeitas + " de " + n} hoje. Se fizer de novo, a explicação nova fica no lugar da anterior.</p>` : ""}
+      return `${jaFeitas ? `<p class="muted small">Você já explicou ${jaFeitas === n ? "tudo" : jaFeitas + " de " + n} hoje. Se fizer de novo, a explicação nova fica no lugar da anterior.</p>` : ""}
       ${sess.papel === "adulto" ? `<p class="aviso-cv">Login do adulto: dá para testar, mas nada fica guardado nem conta para a Isabella.</p>` : ""}
       ${!dados.chave ? `<p class="aviso-cv">A avaliação ainda não está ligada. Peça para um adulto conferir.</p>` : ""}
       ${st.semVoz ? `<p class="aviso-cv">Este navegador não reconhece voz. Você vai explicar escrevendo. (No Chrome dá para falar.)</p>` : ""}
-      <div class="row"><button id="me-ir">${ico("som", 18)} Começar</button><a class="btn ghost" href="${volta}">Voltar</a></div></div></div>`;
+      <p class="muted small">O Lumi escreve o que você falar. O áudio não fica guardado.</p>
+      <div class="row" style="justify-content:center"><button id="me-ir">${ico("som", 18)} Vamos!</button><a class="btn ghost" href="${volta}">Voltar</a></div>`;
     }
     if (st.fase === "fim") {
       const rs = st.res.filter(Boolean);
-      return `<div class="tab-wrap"><div class="tab-card stack">
-      <h1>Me ensina feito!</h1>
-      ${isaBalao("feliz", "Ensinar é o melhor jeito de aprender. Obrigada por me ensinar!", 64)}
-      ${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>Nota ${st.res[k].nota} de 10</b></div>` : "").join("")}</div>` : ""}
+      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>Nota ${st.res[k].nota} de 10</b></div>` : "").join("")}</div>` : ""}
       ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem as explicações no painel.</p>` : ""}
-      <a class="btn" href="${volta}">Voltar para o Hoje</a></div></div>`;
+      <a class="btn" href="${volta}">Voltar para o Hoje</a>`;
     }
-    const cur = q(), restP = Math.max(0, PENSE - decorrido()), restF = Math.max(0, lim() - decorrido());
-    const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">Pergunta ${st.i + 1} de ${n}${st.seg ? " · para completar" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir</button></div>
-      <h2 class="cv-perg">${esc(cur.p)}</h2>${st.seg && st.fase !== "seguir" ? isaBalao("pensando", esc(st.seg), 54) : ""}`;
-    if (st.fase === "pensar") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      ${isaBalao("pensando", "Antes de falar, pense: o que a pergunta pede? Qual é o primeiro passo? E por quê?", 60)}
-      <div class="cv-relogio">${restP}</div>
-      <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button></div></div>`;
-    if (st.fase === "seguir") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      ${isaBalao("dica", `Quase lá! Só mais uma coisinha: <b>${esc(st.seg)}</b>`, 64)}
-      <button id="me-seg">${st.semVoz ? "Escrever" : `${ico("som", 18)} Responder`}</button></div></div>`;
-    if (st.fase === "falar") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      <div class="cv-gravando"><span class="cv-ponto"></span> Ouvindo... <b>${fmt(restF)}</b></div>
+    const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">Pergunta ${st.i + 1} de ${n}${st.seg ? " · para completar" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
+    if (st.fase === "pergunta" || st.fase === "ouvir" || st.fase === "seguir") return `${topo}<p class="muted small me-dica">${st.fase === "ouvir" ? "Já vou começar a ouvir..." : "O Lumi está falando. Escute com atenção."}</p>
+      <div class="row" style="justify-content:center"><button class="ghost" id="me-pular">${st.fase === "pergunta" ? "Já entendi" : "Pular a fala"}</button></div>`;
+    if (st.fase === "pensar") { const restP = Math.max(0, PENSE - decorrido()); return `${topo}<div class="cv-relogio">${restP}</div>
+      <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button>`; }
+    if (st.fase === "falar") return `${topo}
+      <div class="cv-gravando"><span class="cv-ponto"></span> O Lumi está ouvindo... <b>${fmt(Math.max(0, lim() - decorrido()))}</b></div>
       <div class="cv-txt" id="cv-txt"></div>
-      <button id="me-parar">Terminei de explicar</button></div></div>`;
-    if (st.fase === "avaliando") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      ${isaBalao("pensando", "Estou lendo a sua explicação...", 60)}</div></div>`;
+      <button id="me-parar">Terminei de explicar</button>`;
+    if (st.fase === "avaliando") return `${topo}<p class="muted small me-dica">O Lumi está lendo a sua explicação...</p>`;
     if (st.fase === "resultado") {
       const r = st.res[st.i], ult = st.i + 1 >= n;
-      return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      <div class="cv-relogio">${r.nota}<span class="muted" style="font-size:22px"> de 10</span></div>
-      ${isaBalao(r.nota >= 7 ? "feliz" : r.nota >= 4 ? "torcendo" : "dica", esc(r.devolutiva), 64)}
-      ${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}
-      <div class="row between"><button class="ghost" id="me-ouvir-dev">${ico("som", 16)} Ouvir de novo</button><button id="me-prox">${ult ? "Terminar" : "Próxima"}</button></div></div></div>`;
+      return `${topo}${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}
+      <div class="row between"><button class="ghost" id="me-ouvir-dev">${ico("som", 16)} Ouvir de novo</button><button id="me-prox">${ult ? "Terminar" : "Próxima"}</button></div>`;
     }
     // revisar
-    const texto = st.texto.trim();
-    return `<div class="tab-wrap"><div class="tab-card stack">${topo}
-      ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que eu entendi. Se alguma palavra saiu errada, corrija escrevendo:</p>`}
-      <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(texto)}</textarea>
-      ${st.erro ? `<p class="aviso-cv">Não consegui avaliar: ${esc(st.erro)}</p>` : ""}
-      <div class="row between">${!st.semVoz && st.refez < 1 ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div></div></div>`;
+    return `${topo}
+      ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
+      <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(st.texto.trim())}</textarea>
+      ${st.erro && sess.papel === "adulto" ? `<p class="aviso-cv">${esc(st.erro)}</p>` : ""}
+      <div class="row between">${!st.semVoz && st.refez < 1 ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div>`;
   }
-  function desenha() { app.innerHTML = tela(); if (st.fase === "falar") mostraTexto(); }
+  function desenha() { corpo.innerHTML = corpoHtml(); if (st.fase === "falar") mostraTexto(); }
   st.timer = setInterval(() => {
     if (!location.hash.startsWith("#/meensina")) { clearInterval(st.timer); return; }
-    if (st.fase === "pensar") { if (decorrido() >= PENSE) falarDeNovo(); else desenha(); }
-    else if (st.fase === "falar") { if (decorrido() >= lim()) { pararRec(); st.fase = "revisar"; desenha(); toast("Acabou o tempo!"); } else { const b = document.querySelector(".cv-gravando b"); if (b) b.textContent = fmt(Math.max(0, lim() - decorrido())); } }
+    if (st.fase === "pensar") {
+      if (decorrido() >= PENSE) irFalar();
+      else { const c = $(".cv-relogio", corpo), b = $("button[disabled]", corpo), x = PENSE - decorrido(); if (c) c.textContent = x; if (b) b.textContent = `${st.semVoz ? "Escrever" : "Falar"} libera em ${x}s`; }
+    } else if (st.fase === "falar") {
+      if (decorrido() >= lim()) { terminouDeFalar(false); toast("Acabou o tempo!"); }
+      else {
+        const b = $(".cv-gravando b", corpo); if (b) b.textContent = fmt(Math.max(0, lim() - decorrido()));
+        // ela parou de falar por alguns segundos depois de explicar: o Lumi entende que terminou
+        if (contaPalavras(st.texto) >= 6 && !st.interim && Date.now() - st.ultFala > SILENCIO * 1000) terminouDeFalar(true);
+      }
+    }
   }, 250);
-  app.onclick = e => {
+  L.el.addEventListener("click", () => {
+    L.boing();
+    if (st.ouvindo || L.falando || st.fase === "avaliando") return; // nunca fala por cima dela nem durante a avaliação
+    const t = LUMI_CARINHO[Math.floor(Math.random() * LUMI_CARINHO.length)];
+    const antes = L.txt; L.diz(t, () => setTimeout(() => { if (L.txt === t) L.balao(antes); }, 1200));
+  });
+  corpo.onclick = e => {
     const id = e.target.closest && e.target.closest("button") ? e.target.closest("button").id : "";
     if (id === "me-ir") abrir(0);
-    if (id === "me-ouvir") falar(st.seg && st.fase === "seguir" ? st.seg : q().p);
-    if (id === "me-seg") falarDeNovo();
-    if (id === "me-parar") { pararRec(); setTimeout(() => { st.fase = "revisar"; desenha(); }, 400); }
-    if (id === "me-refazer") { st.refez++; falarDeNovo(); }
+    if (id === "me-ouvir") { if (st.ouvindo) return; L.diz(st.seg ? `Só mais uma coisinha: <b>${esc(st.seg)}</b>` : esc(q().p), null, st.seg || q().p); }
+    if (id === "me-pular") { L.calar(); if (st.fase === "pergunta") irPensar(); else if (st.fase === "seguir") irFalar(); else if (st.fase === "ouvir") { st.fase = "falar"; st.faseT0 = Date.now(); desenha(); L.estado("ouvindo"); iniciarRec(); } }
+    if (id === "me-parar") terminouDeFalar(false);
+    if (id === "me-refazer") { st.refez++; st.erro = ""; irFalar(); }
     if (id === "me-enviar") enviar();
-    if (id === "me-ouvir-dev") falar(st.res[st.i].devolutiva);
+    if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, `Nota ${r.nota} de 10. ${r.devolutiva}`); }
     if (id === "me-prox") abrir(st.i + 1);
   };
   desenha();
+  if (!perguntas.length) { L.diz("Hoje não tem pergunta do Me ensina no plano. Até amanhã!"); return; }
+  const n = perguntas.length;
+  L.diz(`Oi${nome ? ", " + nome : ""}! Eu sou o <b>Lumi</b>. Hoje você vai me ensinar <b>${n === 1 ? "1 coisa" : n + " coisas"}</b>. Eu leio a pergunta, você pensa um pouquinho e me explica falando, como se eu não soubesse nada. Quando estiver pronta, toque em <b>Vamos!</b>`,
+    null, `Oi${nome ? ", " + nome : ""}! Eu sou o Lumi. Hoje você vai me ensinar ${n === 1 ? "uma coisa" : (["", "", "duas", "três", "quatro", "cinco"][n] || n) + " coisas"}. Eu leio a pergunta, você pensa um pouquinho e me explica falando. Quando estiver pronta, toque em vamos.`);
 }
 
 /* tabuada relâmpago */

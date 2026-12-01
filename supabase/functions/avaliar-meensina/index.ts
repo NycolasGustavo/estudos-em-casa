@@ -100,8 +100,25 @@ export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p
   return { avaliacao: normaliza(JSON.parse(txt) as Avaliacao, !!seg), uso: msg.usage };
 }
 
+// traduz uma falha da API do Claude: o motivo técnico vai para o log e para o adulto; a aluna vê só um aviso simples
+const AVISO_ALUNA = "Não consegui ouvir a sua explicação agora. Chame um adulto e conte que o Me ensina não funcionou.";
+export function classificaErro(e: unknown) {
+  const err = e as { status?: number; error?: { error?: { type?: string; message?: string } }; message?: string };
+  const status = Number(err?.status) || 0;
+  const tipo = err?.error?.error?.type || "";
+  const msg = String(err?.error?.error?.message || err?.message || e || "");
+  let codigo = "falha", adulto = "A avaliação falhou: " + msg.slice(0, 200);
+  if (/credit balance|billing|purchase credits/i.test(msg)) { codigo = "sem_credito"; adulto = "A conta da API do Claude está sem crédito. Adicione crédito em console.anthropic.com, em Billing."; }
+  else if (status === 401 || tipo === "authentication_error") { codigo = "chave_invalida"; adulto = "A chave do Claude foi recusada. Confira o segredo ANTHROPIC_API_KEY nas Edge Functions do Supabase."; }
+  else if (status === 403 || tipo === "permission_error") { codigo = "sem_permissao"; adulto = "A chave do Claude não tem permissão para este modelo ou esta conta."; }
+  else if (status === 404 || tipo === "not_found_error") { codigo = "modelo"; adulto = "O modelo configurado não foi encontrado. Confira a variável MODELO_MEENSINA."; }
+  else if (status === 429 || status === 529 || tipo === "rate_limit_error" || tipo === "overloaded_error") { codigo = "ocupado"; adulto = "O Claude está ocupado ou no limite de uso. Tente de novo em alguns minutos."; }
+  return { codigo, status, tipo, adulto };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  let papel = "";
   try {
     const body = await req.json().catch(() => ({}));
     const temChave = !!Deno.env.get("ANTHROPIC_API_KEY");
@@ -110,7 +127,8 @@ Deno.serve(async (req: Request) => {
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const eu = await sb.rpc("api", { acao: "eu", dados: { token: body.token } });
     if (eu.error || !eu.data?.ok) return j({ ok: false, erro: "sessão inválida" }, 401);
-    const { nome, papel } = eu.data.dados as { nome: string; papel: string };
+    const { nome } = eu.data.dados as { nome: string; papel: string };
+    papel = (eu.data.dados as { papel: string }).papel;
     const dia = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     const ctx = await sb.rpc("ia_contexto_meensina", { p_dia: dia });
     if (ctx.error) return j({ ok: false, erro: ctx.error.message }, 500);
@@ -120,7 +138,7 @@ Deno.serve(async (req: Request) => {
       return j({ ok: true, dia, item: ctx.data?.item ?? null, perguntas: perguntas.map(({ n, p }) => ({ n, p })), feitas: ctx.data?.feitas ?? {}, chave: temChave });
     }
     if (body.acao !== "avaliar") return j({ ok: false, erro: "Ação desconhecida." }, 400);
-    if (!temChave) return j({ ok: false, erro: "A chave do Claude não está configurada." });
+    if (!temChave) return j({ ok: false, codigo: "sem_chave", erro: papel === "adulto" ? "A chave do Claude não está configurada." : AVISO_ALUNA });
 
     const p = perguntas.find((x) => x.n === Number(body.n));
     if (!p) return j({ ok: false, erro: "Pergunta não encontrada." }, 404);
@@ -128,7 +146,14 @@ Deno.serve(async (req: Request) => {
     const seg = body.seguimento && typeof body.seguimento === "object"
       ? { pergunta: limpa(body.seguimento.pergunta, 300), fala: limpa(body.seguimento.fala) } : undefined;
     const modelo = Deno.env.get("MODELO_MEENSINA") ?? "claude-haiku-5-5";
-    const { avaliacao, uso } = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg);
+    let res;
+    try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg); }
+    catch (e) {
+      const c = classificaErro(e);
+      console.error(JSON.stringify({ meensina_erro: { codigo: c.codigo, status: c.status, tipo: c.tipo, modelo } }));
+      return j({ ok: false, codigo: c.codigo, erro: papel === "adulto" ? c.adulto : AVISO_ALUNA }, 502);
+    }
+    const { avaliacao, uso } = res;
 
     const final = !avaliacao.seguimento;
     const teste = papel === "adulto"; // adulto pode testar sem gravar
@@ -142,6 +167,7 @@ Deno.serve(async (req: Request) => {
     console.log(JSON.stringify({ meensina: { modelo, entrada: uso.input_tokens, saida: uso.output_tokens, final, teste } }));
     return j({ ok: true, final, teste, nota: avaliacao.nota, criterios: avaliacao.criterios, devolutiva: avaliacao.devolutiva, seguimento: avaliacao.seguimento, gravado });
   } catch (e) {
-    return j({ ok: false, erro: String(e instanceof Error ? e.message : e) }, 500);
+    console.error(JSON.stringify({ meensina_erro: { codigo: "interno", msg: String(e instanceof Error ? e.message : e).slice(0, 300) } }));
+    return j({ ok: false, codigo: "interno", erro: papel === "adulto" ? "Erro no servidor: " + String(e instanceof Error ? e.message : e).slice(0, 200) : AVISO_ALUNA }, 500);
   }
 });

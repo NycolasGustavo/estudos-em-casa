@@ -621,6 +621,88 @@ mark.kw{background:#FFE08A;color:inherit;font-weight:700;padding:0 3px;border-ra
 .cv-edit{width:100%;font:inherit;font-size:17px;line-height:1.5;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--fg);resize:vertical}
 .aviso-cv{background:#FFF8E6;color:#1C2140;border-radius:10px;padding:8px 12px}
 @media (prefers-color-scheme:dark){.cv-relogio{color:#8AA6FF}.aviso-cv{background:#33290F;color:var(--fg)}}
+/* Me ensina: cena do Lumi (desenho próprio; só transform e opacity animam) */
+.me-card{padding:0 0 24px;overflow:hidden}
+.me-card #me-corpo{padding:0 24px}
+.me-cena{position:relative;min-height:330px;padding:18px 16px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;background:radial-gradient(120% 90% at 50% 30%,#1C49A8 0%,#0D2366 45%,#071233 100%);color:#EAF6FF;overflow:hidden;isolation:isolate}
+.lumi-deco{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.lumi-deco i{position:absolute;left:var(--x);top:var(--y);width:54px;height:30px;border:1.5px solid rgba(127,214,255,.45);border-radius:9px;background:rgba(127,214,255,.06);animation:l-boia 7s ease-in-out infinite alternate;animation-delay:var(--d)}
+.lumi-deco i::after{content:"• • •";position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:1px;color:rgba(190,235,255,.7)}
+.lumi-deco b{position:absolute;left:var(--x);top:var(--y);width:3px;height:3px;border-radius:50%;background:#BFEFFF;animation:l-brilha 3s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes l-boia{to{transform:translateY(-10px)}}
+@keyframes l-brilha{50%{opacity:.15}}
+.lumi{all:unset;position:relative;width:170px;height:200px;cursor:pointer;-webkit-tap-highlight-color:transparent;--vol:0;--ox:0;--oy:0}
+.lumi:focus-visible{outline:3px solid var(--sun);outline-offset:4px;border-radius:20px}
+.lumi .l-luz{position:absolute;left:50%;top:38%;width:230px;height:230px;margin:-115px 0 0 -115px;border-radius:50%;background:radial-gradient(circle,rgba(110,200,255,.55) 0%,rgba(110,200,255,0) 65%);opacity:.75;transition:opacity .4s;pointer-events:none}
+.lumi .l-sombra{position:absolute;left:50%;bottom:0;width:80px;height:12px;margin-left:-40px;border-radius:50%;background:rgba(127,214,255,.28);animation:l-sombra 3s ease-in-out infinite alternate}
+.lumi-svg{position:relative;width:100%;height:auto;display:block;overflow:visible;animation:l-flutua 3s ease-in-out infinite alternate}
+@keyframes l-flutua{from{transform:translateY(4px)}to{transform:translateY(-8px)}}
+@keyframes l-sombra{from{transform:scale(1)}to{transform:scale(.7);opacity:.6}}
+.lumi-svg *{transform-box:fill-box;transform-origin:center}
+.lumi .l-tri{fill:#7FD6FF;fill-opacity:var(--f);stroke:#B9EBFF;stroke-opacity:.6;stroke-width:.8;stroke-linejoin:round}
+.lumi .l-visor{fill:#06123A;stroke:#7FD6FF;stroke-width:1.6}
+.lumi .l-orelha{fill:#3FA8E8;fill-opacity:.55;stroke:#B9EBFF;stroke-width:1}
+.lumi .l-antena{stroke:#B9EBFF;stroke-width:2}
+.lumi .l-ponta{fill:#FFE27A;animation:l-brilha 1.6s ease-in-out infinite}
+.lumi .l-olhos{transform:translate(calc(var(--ox) * 1px),calc(var(--oy) * 1px));transition:transform .15s}
+.lumi .l-pisca{animation:l-piscar 5.5s infinite}
+@keyframes l-piscar{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.lumi .l-olho{fill:#EFFCFF}
+.lumi .l-brilho{fill:#7FD6FF;opacity:.35}
+.lumi .l-feliz,.lumi .l-sobr{fill:none;stroke:#EFFCFF;stroke-width:4;stroke-linecap:round;opacity:0}
+.lumi .l-boca{fill:#7FD6FF;opacity:.8}
+.lumi .l-anel circle{fill:none;stroke:#7FD6FF;stroke-width:2;opacity:0}
+.lumi .l-orbita{opacity:0}.lumi .l-orbita circle{fill:#BFEFFF}
+.lumi .l-braco{transition:transform .3s}
+.lumi .l-be{transform-origin:100% 0}.lumi .l-bd{transform-origin:0 0}
+/* falando: a boca mexe e a luz pulsa */
+.lumi.fala .l-boca{animation:l-boca .22s ease-in-out infinite alternate}
+.lumi.fala .l-luz{animation:l-pulsa .5s ease-in-out infinite alternate}
+.lumi.silaba .l-boca{animation:l-silaba .18s ease-out}
+@keyframes l-boca{from{transform:scaleY(1)}to{transform:scaleY(2.6)}}
+@keyframes l-silaba{50%{transform:scaleY(3)}}
+@keyframes l-pulsa{to{opacity:1}}
+/* oi: acena */
+.lumi.oi .l-bd{animation:l-acena 2.4s ease-in-out infinite}
+@keyframes l-acena{0%,60%,100%{transform:rotate(0)}70%,90%{transform:rotate(-28deg)}80%{transform:rotate(-10deg)}}
+/* ouvindo: anéis seguem o volume da voz dela */
+.lumi.ouvindo .l-anel circle{opacity:calc(.15 + var(--vol) * .7);transform:scale(calc(.92 + var(--vol) * .3));transition:transform .08s,opacity .08s}
+.lumi.ouvindo .l-anel circle+circle{opacity:calc(var(--vol) * .5);transform:scale(calc(.9 + var(--vol) * .45))}
+.lumi.ouvindo .l-luz{opacity:calc(.5 + var(--vol) * .5)}
+.lumi.ouvindo .l-cabeca{transform:rotate(-6deg)}
+.lumi.ouvindo .l-olho{transform:scale(calc(1 + var(--vol) * .25))}
+/* pensando: olhos para cima e bolinhas girando */
+.lumi.pensando .l-olhos{transform:translate(4px,-4px)}
+.lumi.pensando .l-orbita{opacity:1;transform-box:view-box;transform-origin:80px 64px;animation:l-gira 2.2s linear infinite}
+@keyframes l-gira{to{transform:rotate(360deg)}}
+/* feliz: pula, olhos sorrindo, braços para cima */
+.lumi.feliz .lumi-svg{animation:l-pula .6s ease-in-out 3 alternate,l-flutua 3s ease-in-out 1.8s infinite alternate}
+.lumi.feliz .l-olho,.lumi.feliz .l-brilho{opacity:0}
+.lumi.feliz .l-feliz{opacity:1}
+.lumi.feliz .l-be{transform:rotate(30deg)}.lumi.feliz .l-bd{transform:rotate(-30deg)}
+@keyframes l-pula{from{transform:translateY(4px) scale(1)}to{transform:translateY(-22px) scale(1.04)}}
+/* preocupado: luz mais fraca, sobrancelhas */
+.lumi.preocupado .l-luz{opacity:.35}
+.lumi.preocupado .l-sobr{opacity:1}
+.lumi.preocupado .l-olho{transform:scaleY(.75)}
+.lumi.preocupado .lumi-svg{animation-duration:4.5s}
+/* toque: amassa e volta */
+.lumi.boing .lumi-svg{animation:l-boing .45s ease-out}
+@keyframes l-boing{30%{transform:scale(1.12,.86)}60%{transform:scale(.94,1.08)}100%{transform:scale(1)}}
+.lumi-balao{position:relative;max-width:440px;background:#F4FBFF;color:#0B1A44;border-radius:18px;padding:12px 16px;font-size:18px;line-height:1.45;text-align:left;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.lumi-balao:empty{display:none}
+.lumi-balao::before{content:"";position:absolute;left:50%;top:-8px;width:16px;height:16px;margin-left:-8px;background:#F4FBFF;transform:rotate(45deg)}
+.lumi-balao.entra{animation:l-entra .3s ease-out}
+@keyframes l-entra{from{opacity:0;transform:translateY(6px)}}
+.lumi-balao .lb-k{display:block;font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#2F55C9;margin-bottom:2px}
+.lumi-balao .lb-nota{display:block;font-family:var(--display);font-size:44px;font-weight:800;line-height:1;color:#2F55C9;margin-bottom:6px}
+.lumi-balao .lb-nota small{font-size:18px;color:#5A6590}
+.lumi-confete{position:absolute;left:50%;top:32%;width:0;height:0;pointer-events:none}
+.lumi-confete i{position:absolute;width:8px;height:12px;border-radius:2px;background:var(--c);opacity:0;animation:l-confete 1.2s ease-out forwards;animation-delay:var(--d)}
+@keyframes l-confete{0%{opacity:1;transform:rotate(var(--a)) translateY(0)}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--r) * -1)) rotate(200deg)}}
+.me-dica{text-align:center;margin-top:6px}
+@media (max-width:520px){.me-cena{min-height:300px}.lumi{width:140px;height:166px}.lumi-balao{font-size:17px}}
+@media (prefers-reduced-motion:reduce){.lumi *,.lumi-deco *,.lumi-svg{animation:none!important}}
 
 .inum.rhora{width:auto;min-width:56px;border-radius:12px;padding:0 8px;font-size:15px}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
