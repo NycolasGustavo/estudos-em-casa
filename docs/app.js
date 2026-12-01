@@ -64,6 +64,7 @@ async function render() {
     if (r[0] === "tabuada") return await telaTabuada(decodeURIComponent(r[1] || ""));
     if (r[0] === "pausa") return await telaPausa(decodeURIComponent(r[1] || ""));
     if (r[0] === "conversa") return await telaConversa(decodeURIComponent(r[1] || ""));
+    if (r[0] === "meensina") return await telaMeEnsina(decodeURIComponent(r[1] || ""));
     if (r[0] === "pare") return await telaPare(decodeURIComponent(r[1] || ""));
     if (r[0] === "revisar") return await telaRevisar();
     if (r[0] === "video") { pararFala(); return await telaVideo(decodeURIComponent(r[1] || "")); }
@@ -333,10 +334,10 @@ function acaoItem(d, it) {
     if (new Date().getHours() < ABRE_CONVERSA) return `<span class="trava">${ico("cadeado", 18)} Abre às ${ABRE_CONVERSA}h</span>`;
     return `<a class="btn" href="#/conversa/${encodeURIComponent(it.id)}">${ico("som", 18)} Conversar</a>`;
   }
-  if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap">${sess.papel !== "adulto" ? `<a class="btn ghost mini" href="#/ensina?item=${encodeURIComponent(it.id)}">Gravar (opcional)</a>` : ""}<span class="trava">${ico("check", 18)} Um adulto marca à tarde</span></span>`;
+  if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap"><a class="btn" href="#/meensina/${encodeURIComponent(it.id)}">${ico("som", 18)} ${sess.papel === "adulto" ? "Testar" : "Explicar"}</a>${sess.papel !== "adulto" ? `<a class="muted small" href="#/ensina?item=${encodeURIComponent(it.id)}">ou gravar vídeo</a>` : ""}</span>`;
   return `<button class="ghost" data-feito="${esc(it.id)}">Marcar feito</button>`;
 }
-const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · com um adulto", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#2F55C9"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"] };
+const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · explique em voz alta", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#2F55C9"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"] };
 function linhaItem(d, dia, it, i, ativo, depoisPausa) {
   const st = estadoItem(d, dia, it);
   const m = MOMENTO[it.momento] || ["Atividade", "#5E6483"];
@@ -1686,6 +1687,162 @@ async function telaConversa(itemId) {
     if (id === "cv-refazer") { st.refez++; st.texto = ""; st.interim = ""; st.fase = "falar"; st.faseT0 = Date.now(); desenha(); iniciarRec(); }
     if (id === "cv-prox") proxima();
     if (id === "cv-salvar") salvar();
+  };
+  desenha();
+}
+
+/* ---------- Me ensina por voz: ela explica, o navegador transcreve e o Claude avalia (função avaliar-meensina) ---------- */
+async function chamaMeEnsina(corpo) {
+  const cfg = window.ESTUDOS || {};
+  let r;
+  try {
+    const res = await fetch(cfg.url + "/functions/v1/avaliar-meensina", { method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.chave, Authorization: "Bearer " + cfg.chave }, body: JSON.stringify(Object.assign({ token: sess && sess.token }, corpo)) });
+    r = await res.json();
+  } catch (e) { throw new Error("Sem conexão com o servidor. Confira a internet e tente de novo."); }
+  if (!r || !r.ok) throw new Error((r && r.erro) || "Algo deu errado.");
+  return r;
+}
+async function telaMeEnsina(itemId) {
+  app.className = "wrap";
+  const volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const PENSE = 10, LIM = 120, LIM_SEG = 60;
+  app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p class="muted">Carregando as perguntas...</p></div></div>`;
+  let dados;
+  try { dados = await chamaMeEnsina({ acao: "perguntas" }); }
+  catch (e) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1><p>${esc(e.message)}</p><a class="btn" href="${volta}">Voltar</a></div></div>`; return; }
+  const perguntas = dados.perguntas || [], feitas = dados.feitas || {};
+  const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
+  const q = () => perguntas[st.i];
+  const lim = () => (st.seg ? LIM_SEG : LIM);
+  const decorrido = () => Math.floor((Date.now() - st.faseT0) / 1000);
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  function pararRec() { st.ouvindo = false; try { st.rec && st.rec.stop(); } catch (e) { } st.rec = null; }
+  function sair() { pararRec(); pararFala(); clearInterval(st.timer); }
+  window.addEventListener("hashchange", sair, { once: true });
+  function iniciarRec() {
+    pararFala();
+    const r = new SR(); r.lang = "pt-BR"; r.continuous = true; r.interimResults = true;
+    r.onresult = ev => {
+      let inter = "";
+      for (let k = ev.resultIndex; k < ev.results.length; k++) {
+        const x = ev.results[k];
+        if (x.isFinal) st.texto = (st.texto ? st.texto + " " : "") + x[0].transcript.trim(); else inter += x[0].transcript;
+      }
+      st.interim = inter; mostraTexto();
+    };
+    r.onerror = ev => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") {
+        st.semVoz = true; pararRec(); st.fase = "revisar"; desenha();
+        toast("O microfone não liberou. Escreva a explicação na caixa.");
+      }
+    };
+    r.onend = () => { if (st.ouvindo && decorrido() < lim()) { try { r.start(); } catch (e) { } } };
+    try { r.start(); st.rec = r; st.ouvindo = true; } catch (e) { st.semVoz = true; st.fase = "revisar"; desenha(); }
+  }
+  function mostraTexto() {
+    const el = $("#cv-txt"); if (!el) return;
+    const t = (st.texto + (st.interim ? " " + st.interim : "")).trim();
+    el.innerHTML = t ? esc(t) : `<span class="muted">Comece a explicar...</span>`;
+  }
+  function abrir(i) {
+    pararRec(); st.i = i; st.texto = ""; st.interim = ""; st.refez = 0; st.seg = null; st.fala1 = ""; st.erro = "";
+    if (i >= perguntas.length) { st.fase = "fim"; desenha(); falar(fraseFim()); return; }
+    st.fase = "pensar"; st.faseT0 = Date.now(); st.qT0 = Date.now();
+    desenha(); falar(q().p);
+  }
+  function falarDeNovo() { st.texto = ""; st.interim = ""; st.faseT0 = Date.now(); if (st.semVoz) { st.fase = "revisar"; desenha(); } else { st.fase = "falar"; desenha(); iniciarRec(); } }
+  async function enviar() {
+    const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
+    if (contaPalavras(texto) < 2) { toast("Explique com pelo menos uma frase."); return; }
+    pararFala(); st.fase = "avaliando"; st.erro = ""; desenha();
+    const corpo = { acao: "avaliar", n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    if (st.seg) { corpo.fala = st.fala1; corpo.seguimento = { pergunta: st.seg, fala: texto }; } else corpo.fala = texto;
+    try {
+      const r = await chamaMeEnsina(corpo);
+      if (!r.final && r.seguimento) {
+        st.fala1 = texto; st.seg = r.seguimento; st.texto = ""; st.interim = ""; st.refez = 0;
+        st.fase = "seguir"; desenha(); falar(r.seguimento); return;
+      }
+      st.res[st.i] = r; st.fase = "resultado"; desenha(); falar(r.devolutiva);
+      if (!r.teste) cache.aluna = null;
+    } catch (e) { st.erro = e.message; st.fase = "revisar"; st.texto = texto; desenha(); }
+  }
+  function fraseFim() {
+    const ns = st.res.filter(Boolean).map(r => r.nota);
+    return ns.length ? `Pronto! Você explicou ${ns.length === 1 ? "uma pergunta" : ns.length + " perguntas"}. Obrigada por me ensinar!` : "Pronto!";
+  }
+  function tela() {
+    const n = perguntas.length;
+    if (!n) return `<div class="tab-wrap"><div class="tab-card stack"><h1>Me ensina</h1>${isaBalao("oi", "Hoje não tem pergunta do Me ensina no plano.", 64)}<a class="btn" href="${volta}">Voltar</a></div></div>`;
+    if (st.fase === "intro") {
+      const jaFeitas = perguntas.filter(p => feitas[p.n]).length;
+      return `<div class="tab-wrap"><div class="tab-card stack">
+      <h1>Me ensina</h1>
+      ${isaBalao("oi", `Hoje você vai me ensinar <b>${n === 1 ? "1 coisa" : n + " coisas"}</b>. Em cada uma:<br>1. <b>Pense ${PENSE} segundos</b> no começo, no meio e no fim.<br>2. <b>Explique em voz alta</b>, como se eu não soubesse nada. Diga o porquê de cada passo.<br>Eu escrevo o que você falar e depois te digo como ficou. O áudio não fica guardado.`, 72)}
+      ${jaFeitas ? `<p class="muted small">Você já explicou ${jaFeitas === n ? "tudo" : jaFeitas + " de " + n} hoje. Se fizer de novo, a explicação nova fica no lugar da anterior.</p>` : ""}
+      ${sess.papel === "adulto" ? `<p class="aviso-cv">Login do adulto: dá para testar, mas nada fica guardado nem conta para a Isabella.</p>` : ""}
+      ${!dados.chave ? `<p class="aviso-cv">A avaliação ainda não está ligada. Peça para um adulto conferir.</p>` : ""}
+      ${st.semVoz ? `<p class="aviso-cv">Este navegador não reconhece voz. Você vai explicar escrevendo. (No Chrome dá para falar.)</p>` : ""}
+      <div class="row"><button id="me-ir">${ico("som", 18)} Começar</button><a class="btn ghost" href="${volta}">Voltar</a></div></div></div>`;
+    }
+    if (st.fase === "fim") {
+      const rs = st.res.filter(Boolean);
+      return `<div class="tab-wrap"><div class="tab-card stack">
+      <h1>Me ensina feito!</h1>
+      ${isaBalao("feliz", "Ensinar é o melhor jeito de aprender. Obrigada por me ensinar!", 64)}
+      ${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>Nota ${st.res[k].nota} de 10</b></div>` : "").join("")}</div>` : ""}
+      ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem as explicações no painel.</p>` : ""}
+      <a class="btn" href="${volta}">Voltar para o Hoje</a></div></div>`;
+    }
+    const cur = q(), restP = Math.max(0, PENSE - decorrido()), restF = Math.max(0, lim() - decorrido());
+    const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">Pergunta ${st.i + 1} de ${n}${st.seg ? " · para completar" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir</button></div>
+      <h2 class="cv-perg">${esc(cur.p)}</h2>${st.seg && st.fase !== "seguir" ? isaBalao("pensando", esc(st.seg), 54) : ""}`;
+    if (st.fase === "pensar") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      ${isaBalao("pensando", "Antes de falar, pense: o que a pergunta pede? Qual é o primeiro passo? E por quê?", 60)}
+      <div class="cv-relogio">${restP}</div>
+      <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button></div></div>`;
+    if (st.fase === "seguir") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      ${isaBalao("dica", `Quase lá! Só mais uma coisinha: <b>${esc(st.seg)}</b>`, 64)}
+      <button id="me-seg">${st.semVoz ? "Escrever" : `${ico("som", 18)} Responder`}</button></div></div>`;
+    if (st.fase === "falar") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      <div class="cv-gravando"><span class="cv-ponto"></span> Ouvindo... <b>${fmt(restF)}</b></div>
+      <div class="cv-txt" id="cv-txt"></div>
+      <button id="me-parar">Terminei de explicar</button></div></div>`;
+    if (st.fase === "avaliando") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      ${isaBalao("pensando", "Estou lendo a sua explicação...", 60)}</div></div>`;
+    if (st.fase === "resultado") {
+      const r = st.res[st.i], ult = st.i + 1 >= n;
+      return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      <div class="cv-relogio">${r.nota}<span class="muted" style="font-size:22px"> de 10</span></div>
+      ${isaBalao(r.nota >= 7 ? "feliz" : r.nota >= 4 ? "torcendo" : "dica", esc(r.devolutiva), 64)}
+      ${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}
+      <div class="row between"><button class="ghost" id="me-ouvir-dev">${ico("som", 16)} Ouvir de novo</button><button id="me-prox">${ult ? "Terminar" : "Próxima"}</button></div></div></div>`;
+    }
+    // revisar
+    const texto = st.texto.trim();
+    return `<div class="tab-wrap"><div class="tab-card stack">${topo}
+      ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que eu entendi. Se alguma palavra saiu errada, corrija escrevendo:</p>`}
+      <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(texto)}</textarea>
+      ${st.erro ? `<p class="aviso-cv">Não consegui avaliar: ${esc(st.erro)}</p>` : ""}
+      <div class="row between">${!st.semVoz && st.refez < 1 ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div></div></div>`;
+  }
+  function desenha() { app.innerHTML = tela(); if (st.fase === "falar") mostraTexto(); }
+  st.timer = setInterval(() => {
+    if (!location.hash.startsWith("#/meensina")) { clearInterval(st.timer); return; }
+    if (st.fase === "pensar") { if (decorrido() >= PENSE) falarDeNovo(); else desenha(); }
+    else if (st.fase === "falar") { if (decorrido() >= lim()) { pararRec(); st.fase = "revisar"; desenha(); toast("Acabou o tempo!"); } else { const b = document.querySelector(".cv-gravando b"); if (b) b.textContent = fmt(Math.max(0, lim() - decorrido())); } }
+  }, 250);
+  app.onclick = e => {
+    const id = e.target.closest && e.target.closest("button") ? e.target.closest("button").id : "";
+    if (id === "me-ir") abrir(0);
+    if (id === "me-ouvir") falar(st.seg && st.fase === "seguir" ? st.seg : q().p);
+    if (id === "me-seg") falarDeNovo();
+    if (id === "me-parar") { pararRec(); setTimeout(() => { st.fase = "revisar"; desenha(); }, 400); }
+    if (id === "me-refazer") { st.refez++; falarDeNovo(); }
+    if (id === "me-enviar") enviar();
+    if (id === "me-ouvir-dev") falar(st.res[st.i].devolutiva);
+    if (id === "me-prox") abrir(st.i + 1);
   };
   desenha();
 }
