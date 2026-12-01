@@ -2634,5 +2634,25 @@ async function telaVerProva(id) {
    ${(p.blocos || []).map(b => `${b.titulo ? `<h2>${esc(b.titulo)}</h2>` : ""}${b.lead ? `<div class="lead">${esc(b.lead)}</div>` : ""}${renderTexto(b.texto)}${(b.questoes || []).map(q => renderQuestao(q, q.tipo === "mc" || !q.tipo ? q.correta : "", "revisao", { correta: q.correta != null ? q.correta : (q.aceitas || []).join(" / ") || q.criterio, status: "corrigida", pontos: 1, max: 1 }) + `<p class="muted small" style="margin-top:-8px">${esc(q.habilidade || "")}${q.bncc ? " · " + esc(q.bncc) : ""}</p>`).join("")}`).join("")}</div>`;
 }
 
+/* versão nova publicada: recarrega sozinho, mas só fora das atividades (nunca no meio do Me ensina, de prova ou de resposta) */
+(function checaVersao() {
+  let minha = "", pendente = false;
+  try { minha = new URL(document.currentScript.src).searchParams.get("v") || ""; } catch (e) { }
+  if (!minha) return;
+  const ocupada = () => ["prova", "tabuada", "pausa", "conversa", "meensina", "pare", "revisar", "video", "ler", "resultado"].includes(rota()[0]) || !!document.querySelector("textarea:focus,input:focus");
+  const tenta = () => { if (pendente && !ocupada() && document.visibilityState === "visible") location.reload(); };
+  async function olha() {
+    if (pendente) return tenta();
+    try {
+      const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      const v = (await r.json()).v;
+      if (v && v !== minha) { pendente = true; tenta(); }
+    } catch (e) { }
+  }
+  setInterval(olha, 90000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") olha(); });
+  window.addEventListener("hashchange", () => setTimeout(tenta, 300));
+})();
+
 render();
 })();
