@@ -449,7 +449,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
   const META_LIVROS = {2026:3, 2027:12, 2028:18, 2029:20, 2030:24, 2031:24};
   const COR = {verde:"var(--good)", amarelo:"var(--warn)", vermelho:"var(--bad)", preto:"var(--black)"};
   const $ = id => document.getElementById(id);
-  const state = {avaliacoes:[], notas:[], leitura:[], medicoes:[], metas:[], dias:[], agenda:[], plano:[], feitos:[], gravacoes:[], videos:[], assistidos:[], estrelas:[], humor:[], jogos:[], conversas:[], conversa_perguntas:[]};
+  const state = {avaliacoes:[], notas:[], leitura:[], medicoes:[], metas:[], dias:[], agenda:[], plano:[], feitos:[], gravacoes:[], videos:[], assistidos:[], estrelas:[], humor:[], jogos:[], conversas:[], conversa_perguntas:[], meensina:[]};
   let extra = {tentativas:[],provas:[],pendentesCorrecao:[],habilidades:[]};
   let db = null, materia = "Português", ano = new Date().getFullYear();
   const anoAtual = new Date().getFullYear();
@@ -756,7 +756,16 @@ tr.det td{background:var(--bg);padding:12px 14px}
     const feitos=its.filter(i=>statusItem(i).feito).length;
     const ant=state.dias.filter(x=>x.data<dia && !x.folga).sort((a,b)=>a.data<b.data?1:-1)[0];
     const dev=ant?[...(ant.devendo||[]), ...(ant.deveres||[]).map((t,i)=>"Dever: "+t+(state.feitos.some(f=>f._id===`${ant.data}-dever-${i}`)?" (ela marcou Fiz)":""))]:[];
-    return {its, feitos, ant, dev, me};
+    const ia=(state.meensina||[]).find(x=>x._id===dia)||null;
+    return {its, feitos, ant, dev, me, ia};
+  }
+  // o que ela explicou por voz no Me ensina e a avaliação do Claude (função avaliar-meensina)
+  function meIA(ia,n){
+    const r=ia&&ia.respostas&&ia.respostas[n]; if(!r) return "";
+    const c=r.criterios||{};
+    return `<details class="tag" style="margin-top:4px"><summary><b>Explicou por voz: nota ${esc(r.nota)} de 10</b>${r.para_adultos?` · ${esc(r.para_adultos)}`:""}</summary>
+      <div><b>Ela disse:</b> "${esc(r.fala||"")}"</div>${r.seguimentoFeito?`<div><b>Pergunta extra:</b> ${esc(r.seguimentoFeito.pergunta)} <b>Ela:</b> "${esc(r.seguimentoFeito.fala)}"</div>`:""}
+      <div>Ideia ${esc(c.conceito)}/4 · porquê ${esc(c.porque)}/3 · palavras da matéria ${esc(c.vocabulario)}/2 · resultado ${esc(c.resultado)}/1</div>${r.erro_conceito?`<div><b>Ideia errada:</b> ${esc(r.erro_conceito)}</div>`:""}<div><b>O que ela ouviu:</b> ${esc(r.devolutiva||"")}</div></details>`;
   }
   function vcRender(){
     const dia=$("d-data").value||hoje(), inf=vcInfo(dia);
@@ -765,7 +774,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
     $("vc-lista").innerHTML = linhas.map(([k,t,l])=>{
       const extra = k==="estudo" ? `<div class="tag">No app: ${inf.feitos} de ${inf.its.length} feitos (${inf.its.map(i=>(statusItem(i).feito?"✓ ":"✗ ")+esc(i.titulo)).join(" · ")})</div>`
         : k==="ontem" ? `<div class="tag">De ${fmtData(inf.ant.data)}: ${inf.dev.map(esc).join(" · ")}</div>`
-        : k==="aula" ? `<div class="tag">2 min: ela explica uma coisa da aula de hoje e uma do app, sem olhar. Depois faça a pergunta do dia.</div>${inf.me.length?inf.me.map(m=>`<details class="tag" style="margin-top:4px"><summary><b>Pergunta do dia:</b> ${esc(m.p)}</summary>Resposta: ${esc(m.r)}</details>`).join(""):""}` : "";
+        : k==="aula" ? `<div class="tag">2 min: ela explica uma coisa da aula de hoje e uma do app, sem olhar. Depois faça a pergunta do dia.</div>${inf.me.length?inf.me.map((m,n)=>`<details class="tag" style="margin-top:4px"><summary><b>Pergunta do dia:</b> ${esc(m.p)}</summary>Resposta: ${esc(m.r)}</details>${meIA(inf.ia,n)}`).join(""):""}` : "";
       const falhas=state.dias.filter(x=>x.data<dia && x.data>=addD(dia,-14) && x.itens && x.itens[k]===false).length;
       return `<div class="vc-row ${vc[k]===true?"sim":vc[k]===false?"nao":""}"><div class="vc-t"><b>${t}${falhas>=2?` <span class="pill ${falhas>=3?"bad":"warn"}">${falhas}x em 14 dias</span>`:""}</b>${extra}${vc[k]===false?`<input class="vc-lem" data-lem="${k}" value="${esc(vc["l_"+k]!=null?vc["l_"+k]:l)}" title="Lembrete que aparece para ela amanhã">`:""}</div>
         <div class="segmented"><button type="button" data-vc="${k}" data-v="1" aria-pressed="${vc[k]===true}">Fez</button><button type="button" data-vc="${k}" data-v="0" aria-pressed="${vc[k]===false}">Não fez</button></div></div>`; }).join("");
