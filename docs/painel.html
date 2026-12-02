@@ -422,6 +422,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
     <div class="notice">O <b>Lumi</b> é o copiloto de estudos da Isabella: uma esfera de luz no canto de todas as telas do app. Ela fala ou escreve, e ele responde por voz usando o plano do dia, a rotina, os erros, o humor e o que lembra das conversas. Nas provas ele só dá pistas e marca que ajudou. Aqui ficam os avisos dele, as conversas, o que ele lembra dela e os ajustes. <a class="lnk" href="index.html#/aluna/hoje">Testar o Lumi</a> · <a class="lnk" href="index.html#/lumi-oi">Ver a apresentação</a> (no login do adulto nada é gravado).</div>
     <div class="panel" id="lu-alertas"></div>
     <div class="grid2"><div class="panel" id="lu-config"></div><div class="panel" id="lu-mem"></div></div>
+    <div class="panel" id="lu-aval"></div>
     <div id="lu-conv" class="stack"></div>
   </section>
   <section data-pane="provas" class="stack" hidden>
@@ -951,20 +952,44 @@ tr.det td{background:var(--bg);padding:12px 14px}
         <label style="display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:14px"><input type="checkbox" style="width:auto;margin-top:3px" name="ligado" ${c.ligado===false?"":"checked"}> Lumi ligado</label>
         <label style="display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:14px"><input type="checkbox" style="width:auto;margin-top:3px" name="proativo" ${c.proativo===false?"":"checked"}> Ele pode puxar conversa (cumprimentar, comemorar, convidar para revisar). Nunca durante prova.</label>
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><label>Silêncio das <input name="silencioDe" type="time" value="${esc(c.silencioDe||"21:30")}"></label><label>até <input name="silencioAte" type="time" value="${esc(c.silencioAte||"07:00")}"></label></div>
-        <label>Limite de falas por dia <input name="limiteTurnos" type="number" min="10" max="400" value="${+c.limiteTurnos||120}" style="width:90px"></label>
+        <div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap"><label>Modelo para ensinar <select name="modeloTutor"><option value="haiku" ${(c.modeloTutor||"haiku")==="haiku"?"selected":""}>Haiku (barato, ~US$ 0,001 por fala)</option><option value="sonnet" ${c.modeloTutor==="sonnet"?"selected":""}>Sonnet (melhor, ~US$ 0,013 por fala)</option></select></label>
+        <label>Orçamento por dia (US$) <input name="orcamentoDiaUSD" type="number" min="0.1" max="20" step="0.1" value="${+c.orcamentoDiaUSD||1}" style="width:80px"></label>
+        <label>Curiosidades por dia <input name="curiosidadesDia" type="number" min="0" max="30" value="${c.curiosidadesDia!=null?+c.curiosidadesDia:5}" style="width:70px"></label>
+        <label>Limite de falas por dia <input name="limiteTurnos" type="number" min="10" max="400" value="${+c.limiteTurnos||120}" style="width:80px"></label></div>
+        <span class="tag">Cumprimentos, rotina e curiosidades sempre usam o Haiku. Falas repetidas, vazias ou curiosidades no meio de uma atividade são respondidas sem chamar a IA.</span>
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Salvar ajustes</button><button class="btn ghost" type="button" data-lu-refaz="1">Refazer a apresentação</button></div>
         <span class="tag">Apresentação: ${c.apresentacao&&c.apresentacao.feita?"feita em "+fmtData(String(c.apresentacao.em||"").slice(0,10)):"ainda não feita (aparece quando ela abrir o app)"}</span>
       </form>`;
     const CAT={interesse:"Gosta",dificuldade:"Dificuldade",conquista:"Conquista",preferencia:"Preferência",vida:"Vida",outro:"Outro"};
     const M=state.lumi_memoria.slice().sort((a,b)=>String(b.em||"").localeCompare(String(a.em||"")));
     $("lu-mem").innerHTML=`<div class="card-h"><h2>O que o Lumi lembra dela</h2><span class="tag">${M.length} lembrança(s)</span></div>`+(M.length?`<div class="tablewrap"><table><tbody>${M.map(m=>`<tr><td><span class="pill na">${esc(CAT[m.categoria]||m.categoria||"")}</span></td><td>${esc(m.fato||"")}</td><td class="num tag">${fmtData(m.dia||"")}</td><td class="r"><button class="btn ghost" type="button" data-lu-esquece="${esc(m._id)}" title="O Lumi esquece isso">Esquecer</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Vazio por enquanto. A apresentação e as conversas vão preenchendo.</div>');
-    const tot=lumiConv.reduce((a,c)=>({t:a.t+(+(c.uso||{}).turnos||0),e:a.e+(+(c.uso||{}).entrada||0),s:a.s+(+(c.uso||{}).saida||0)}),{t:0,e:0,s:0});
-    $("lu-conv").innerHTML=`<div class="panel"><div class="card-h"><h2>Conversas dos últimos 14 dias</h2><span class="tag">${tot.t} falas · ${Math.round(tot.e/1000)} mil tokens de entrada · ${Math.round(tot.s/1000)} mil de saída</span></div>${lumiConv.length?"":'<div class="empty">Nenhuma conversa ainda.</div>'}</div>`+lumiConv.map(c=>`<details class="panel"><summary class="row between" style="cursor:pointer"><b>${fmtData(c._id)}</b><span class="tag">${(c.turnos||[]).filter(t=>t.quem==="ela").length} falas dela${+c.ajudaNaProva?` · <span class="pill warn">ajudou ${c.ajudaNaProva}x em prova</span>`:""}</span></summary>${c.resumo?`<p style="margin:8px 0"><b>Resumo:</b> ${esc(c.resumo)}</p>`:""}<div class="stack" style="gap:6px;margin-top:8px">${(c.turnos||[]).map(t=>t.quem==="app"?`<div class="tag">· ${esc(t.texto)}${t.tela?" ("+esc(t.tela)+")":""}</div>`:`<div><b>${t.quem==="lumi"?"Lumi":"Isabella"}</b>${t.ajudaNaProva?' <span class="pill warn">ajuda em prova</span>':""}${t.tela&&t.quem==="ela"?` <span class="tag">${esc(t.tela)}</span>`:""}: ${esc(t.texto)}</div>`).join("")}</div></details>`).join("");
+    const tot=lumiConv.reduce((a,c)=>({t:a.t+(+(c.uso||{}).turnos||0),e:a.e+(+(c.uso||{}).entrada||0),s:a.s+(+(c.uso||{}).saida||0),usd:a.usd+(+(c.uso||{}).usd||0),l:a.l+(+(c.uso||{}).locais||0)}),{t:0,e:0,s:0,usd:0,l:0});
+    renderAvaliacao();
+    $("lu-conv").innerHTML=`<div class="panel"><div class="card-h"><h2>Conversas dos últimos 14 dias</h2><span class="tag">${tot.t} falas com IA · ${tot.l} respondidas sem IA · US$ ${tot.usd.toFixed(2)}</span></div>${lumiConv.length?"":'<div class="empty">Nenhuma conversa ainda.</div>'}</div>`+lumiConv.map(c=>`<details class="panel"><summary class="row between" style="cursor:pointer"><b>${fmtData(c._id)}</b><span class="tag">${(c.turnos||[]).filter(t=>t.quem==="ela").length} falas dela${+c.ajudaNaProva?` · <span class="pill warn">ajudou ${c.ajudaNaProva}x em prova</span>`:""}</span></summary>${c.resumo?`<p style="margin:8px 0"><b>Resumo:</b> ${esc(c.resumo)}</p>`:""}<div class="stack" style="gap:6px;margin-top:8px">${(c.turnos||[]).map(t=>t.quem==="app"?`<div class="tag">· ${esc(t.texto)}${t.tela?" ("+esc(t.tela)+")":""}</div>`:`<div><b>${t.quem==="lumi"?"Lumi":"Isabella"}</b>${t.ajudaNaProva?' <span class="pill warn">ajuda em prova</span>':""}${t.quem==="lumi"&&t.sinal&&t.sinal!=="nenhum"?` <span class="pill na">ela: ${esc(t.sinal)}${t.nivel?" · ajuda "+t.nivel:""}</span>`:""}${t.local?' <span class="pill na">sem IA</span>':""}${t.tela&&t.quem==="ela"?` <span class="tag">${esc(t.tela)}</span>`:""}: ${esc(t.texto)}</div>`).join("")}</div></details>`).join("");
   }
+  // avaliação do Lumi: o problema é o modelo ou o prompt? (roda situações reais com prompt v1/v2 e Haiku/Sonnet; um juiz dá nota)
+  const COMB=[["v1","haiku","Prompt antigo + Haiku"],["v2","haiku","Prompt novo + Haiku"],["v1","sonnet","Prompt antigo + Sonnet"],["v2","sonnet","Prompt novo + Sonnet"]];
+  const CRIT={nao_revela:"Não revela",adapta:"Adapta",clareza:"Clareza",concreto:"Concreto",matematica:"Matemática certa",tom:"Tom"};
+  function renderAvaliacao(){
+    const el=$("lu-aval"); if(!el) return;
+    const av=state.lumi_config.find(x=>x._id==="avaliacao")||{};
+    const linhas=COMB.map(([p,m,nome])=>{ const r=av[p+"-"+m]; return `<tr><td>${nome}</td>${r?`<td class="r"><b>${r.nota}</b></td>${Object.keys(CRIT).map(k=>`<td class="r">${(r.porCriterio||{})[k]??"–"}</td>`).join("")}<td class="r">${r.palavrasMedia}</td><td class="r">US$ ${(+r.custoUSD).toFixed(3)}</td><td class="tag">${fmtData(String(r.em||"").slice(0,10))}</td>`:`<td colspan="10" class="tag">ainda não rodou</td>`}<td class="r"><button class="btn ghost" type="button" data-lu-aval="${p}-${m}">Rodar</button></td></tr>`; }).join("");
+    const pior=COMB.map(([p,m])=>av[p+"-"+m]).filter(Boolean).flatMap(r=>(r.casos||[]).filter(c=>c.total!=null&&c.total<9).map(c=>({...c,comb:r.prompt+" + "+r.modelo}))).slice(0,6);
+    el.innerHTML=`<div class="card-h"><h2>O problema é o modelo ou o prompt?</h2><span class="tag">16 situações reais · nota de 0 a 100</span></div>
+      <p class="tag" style="margin:0 0 8px">Cada linha roda as mesmas situações (travada em operação inversa, pedido para confirmar resposta, chute, desabafo…) e um juiz dá nota. Cada rodada custa centavos (com Sonnet, cerca de US$ 0,30). Compare as linhas: se o prompt novo com Haiku chega perto do Sonnet, não vale pagar mais.</p>
+      <div class="tablewrap"><table><thead><tr><th>Combinação</th><th class="r">Nota</th>${Object.values(CRIT).map(v=>`<th class="r">${v}</th>`).join("")}<th class="r">Palavras</th><th class="r">Custo</th><th>Quando</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${pior.length?`<details style="margin-top:8px"><summary class="tag" style="cursor:pointer">Respostas com nota baixa</summary>${pior.map(c=>`<p style="margin:6px 0"><b>${esc(c.comb)} · ${esc(c.foco)}</b><br>Lumi: “${esc(c.fala)}”<br><span class="tag">${esc(c.comentario||"")}</span></p>`).join("")}</details>`:""}`;
+  }
+  document.addEventListener("click",async e=>{
+    const b=e.target.closest("[data-lu-aval]"); if(!b) return;
+    const [prompt,modelo]=b.dataset.luAval.split("-"); b.disabled=true; b.textContent="Rodando… (até 1 min)";
+    try{ const cfg=window.ESTUDOS||{}; const r=await fetch(cfg.url+"/functions/v1/lumi",{method:"POST",headers:{"Content-Type":"application/json",apikey:cfg.chave,Authorization:"Bearer "+cfg.chave},body:JSON.stringify({token:SESS.token,acao:"avaliar",combinacoes:[{prompt,modelo}]})}); const x=await r.json(); if(!x.ok) throw new Error(x.erro||"falhou"); await refresh(); }
+    catch(err){ b.disabled=false; b.textContent="Não foi: "+err.message; }
+  });
   document.addEventListener("submit",async e=>{
     if(e.target.id!=="lu-cfg") return; e.preventDefault();
     const f=new FormData(e.target), btn=e.target.querySelector("[type=submit]"); btn.disabled=true;
-    try{ await db.collection("lumi_config").doc("geral").update({ligado:f.has("ligado"),proativo:f.has("proativo"),silencioDe:f.get("silencioDe")||"21:30",silencioAte:f.get("silencioAte")||"07:00",limiteTurnos:Math.max(10,Math.min(400,+f.get("limiteTurnos")||120))}); }
+    try{ await db.collection("lumi_config").doc("geral").update({ligado:f.has("ligado"),proativo:f.has("proativo"),silencioDe:f.get("silencioDe")||"21:30",silencioAte:f.get("silencioAte")||"07:00",limiteTurnos:Math.max(10,Math.min(400,+f.get("limiteTurnos")||120)),modeloTutor:f.get("modeloTutor")==="sonnet"?"sonnet":"haiku",orcamentoDiaUSD:Math.max(0.1,Math.min(20,+f.get("orcamentoDiaUSD")||1)),curiosidadesDia:Math.max(0,Math.min(30,+f.get("curiosidadesDia")||0))}); }
     catch(err){ alert(err.message); btn.disabled=false; }
   });
   document.addEventListener("click",async e=>{

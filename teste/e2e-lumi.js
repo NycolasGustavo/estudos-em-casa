@@ -40,7 +40,18 @@ const lumi = async p => (await p.request.get('http://localhost:8787/__lumi')).js
   await p.waitForSelector('#lumi-dock .ld-bola'); ok(await p.isVisible('#lumi-dock .ld-bola'), 'bolinha do Lumi aparece em Hoje');
   await p.click('#lumi-dock .ld-bola'); await p.waitForSelector('.ld-m.ela', { timeout: 5000 });
   ok(/oi Lumi/.test(await p.textContent('.ld-m.ela')), 'tocar na bolinha ouve a voz e envia a fala');
-  await p.waitForSelector('.ld-m.lumi'); await p.waitForTimeout(400); await p.screenshot({ path: 'teste/l-dock.png' });
+  await p.waitForSelector('.ld-m.lumi'); await p.waitForTimeout(4300);
+  // várias mensagens longas: os balões não podem se sobrepor
+  for (const t of ['Caio tem o dobro das bolinhas de Davi. Juntos têm 45. Quantas bolinhas Caio tem? Eu acho que é quinze mas não sei', 'Agora tenho outra pergunta bem comprida sobre frações e partes iguais de uma pizza']) {
+    await p.fill('.ld-in', t); await p.press('.ld-in', 'Enter'); await p.waitForTimeout(4300);
+  }
+  const sobre = await p.evaluate(() => { const r = [...document.querySelectorAll('.ld-m')].map(e => e.getBoundingClientRect()); return r.some((a, i) => i && a.top < r[i - 1].bottom - 1); });
+  ok(!sobre, 'balões da conversa não se sobrepõem');
+  await p.screenshot({ path: 'teste/l-dock.png' });
+  const antes = (await lumi(p)).chamadas.length;
+  await p.fill('.ld-in', 'Agora tenho outra pergunta bem comprida sobre frações e partes iguais de uma pizza'); await p.press('.ld-in', 'Enter'); await p.waitForTimeout(600);
+  ok((await lumi(p)).chamadas.length === antes, 'a mesma fala repetida em seguida não é reenviada');
+  await p.waitForTimeout(4300);
   await p.fill('.ld-in', 'O que eu faço agora?'); await p.press('.ld-in', 'Enter');
   await p.waitForURL(/#\/revisar/, { timeout: 8000 }); ok(true, 'ação abrir leva para a tela pedida');
   const m2 = await lumi(p);
@@ -53,9 +64,15 @@ const lumi = async p => (await p.request.get('http://localhost:8787/__lumi')).js
     await p.goto('http://localhost:8787/' + href); await p.waitForSelector('#comecar');
     ok(await p.isVisible('#lumi-dock .ld-bola'), 'bolinha aparece na atividade');
     if (await p.isHidden('.ld-painel')) await p.click('#lumi-dock .ld-bola');
-    await p.waitForTimeout(400); await p.fill('.ld-in', 'me ajuda nessa'); await p.press('.ld-in', 'Enter'); await p.waitForTimeout(600);
+    await p.keyboard.press('Escape'); await p.click('#comecar'); await p.waitForTimeout(500);
+    for (let k = 0; k < 8 && !(await p.$('.q[id^="q-"]')); k++) { const nx = await p.$('#l-prox'); if (!nx) break; await nx.click(); await p.waitForTimeout(250); }
+    const temQ = !!(await p.$('.q[id^="q-"]'));
+    if (temQ) await p.click('.q[id^="q-"] .q-h');
+    if (await p.isHidden('.ld-painel')) await p.click('#lumi-dock .ld-bola');
+    await p.waitForTimeout(4300); await p.fill('.ld-in', 'me ajuda nessa'); await p.press('.ld-in', 'Enter'); await p.waitForTimeout(600);
     const m3 = await lumi(p), ult = m3.chamadas[m3.chamadas.length - 1];
-    ok(ult.tela && ult.tela.nome === 'atividade' && ult.tela.texto, 'na atividade o Lumi recebe o texto da tela');
+    if (temQ) ok(ult.tela && ult.tela.nome === 'atividade' && ult.tela.questao && ult.tela.questao.enunciado && !ult.tela.texto, 'na atividade o Lumi recebe só a questão em foco: ' + JSON.stringify(ult.tela.questao).slice(0, 120));
+    else ok(ult.tela && ult.tela.nome === 'atividade' && ult.tela.texto, 'na atividade (sem questão na tela) o Lumi recebe o texto da tela');
     await p.screenshot({ path: 'teste/l-prova.png' });
   } else console.log('(sem atividade no plano de teste: pulei a parte da prova)');
 

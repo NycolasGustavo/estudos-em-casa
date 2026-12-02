@@ -24,6 +24,13 @@ notas recentes, deveres e o que lembra das conversas anteriores.
 - **Primeira vez:** uma apresentação guiada (`#/lumi-oi`) explica o que ele faz, testa o microfone e faz 4 perguntas que viram memória.
 - **Adultos:** aba **Lumi** no painel com avisos (alertas), conversas por dia, o que ele lembra (dá para apagar) e ajustes. No login do adulto, nada do Lumi é gravado.
 - Banco: coleções `lumi_conversas`, `lumi_memoria`, `lumi_alertas` e `lumi_config` em `app.docs`; funções `public.ia_contexto_lumi`, `public.ia_gravar_lumi` e `public.ia_lumi_apresentacao` (só a service role executa).
+- **v2 (tutor):** escada de ajuda por questão (ler junto → imaginar → um passo → exemplo parecido com outros números → fazer junto → deixar para um adulto),
+  só a questão em foco vai para a IA, avisos não se repetem e as falas dela ficam marcadas (entendeu, travou, chutou…).
+- **Custo sob controle:** fala repetida ou vazia e curiosidade no meio de uma atividade são respondidas sem IA; curiosidades por dia, orçamento diário em dólares
+  e o modelo da tutoria (Haiku ou Sonnet) ficam nos ajustes do painel. Cumprimentos, rotina e curiosidades usam sempre o Haiku.
+- **Avaliação:** no painel, "O problema é o modelo ou o prompt?" roda 16 situações reais com prompt antigo/novo e Haiku/Sonnet, e um juiz dá nota.
+- **Perfil de aprendizagem (SQL, sem IA):** `app.perfil_habilidade` (acerto recente x antigo, 1ª tentativa, tempo até responder, chutes, cartões)
+  e `app.sinais_dia` (plano feito, foco no Pare, tabuada, humor, conversa, revisões, Lumi). Cada cartão revisado fica em `app.revisoes`, com o tempo.
 
 Este repositório não guarda dados pessoais, PINs nem gabaritos: tudo isso fica no banco.
 
