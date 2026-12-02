@@ -42,7 +42,7 @@ async function api(acao, dados = {}) {
 }
 function sair(silencioso) {
   if (sess && !silencioso) api("sair").catch(() => { });
-  sess = null; store.del("estudos-sessao"); faixaAdulto();
+  sess = null; store.del("estudos-sessao"); faixaAdulto(); lumiRota([]);
   location.hash = "#/entrar"; render();
 }
 
@@ -57,6 +57,7 @@ async function render() {
   const adulto = sess.papel === "adulto";
   faixaAdulto(r);
   app.className = "wrap" + (adulto && r[0] === "adulto" ? " wide" : "");
+  lumiRota(r).catch(e => console.error("lumi:", e));
   try {
     if (r[0] === "entrar") { if (adulto) { location.href = "painel.html"; return; } location.hash = "#/"; return; }
     if (r[0] === "prova") return await telaProva(decodeURIComponent(r[1]));
@@ -65,6 +66,7 @@ async function render() {
     if (r[0] === "pausa") return await telaPausa(decodeURIComponent(r[1] || ""));
     if (r[0] === "conversa") return await telaConversa(decodeURIComponent(r[1] || ""));
     if (r[0] === "meensina") return await telaMeEnsina(decodeURIComponent(r[1] || ""));
+    if (r[0] === "lumi-oi") return await telaLumiOi();
     if (r[0] === "pare") return await telaPare(decodeURIComponent(r[1] || ""));
     if (r[0] === "revisar") return await telaRevisar();
     if (r[0] === "video") { pararFala(); return await telaVideo(decodeURIComponent(r[1] || "")); }
@@ -288,7 +290,8 @@ async function telaAluna(aba) {
   if (!NAV.some(t => t[0] === aba) && aba !== "ler" && aba !== "ensina") aba = "hoje";
   if (telaAluna.ultima !== aba) { semanaOff = 0; telaAluna.ultima = aba; }
   if (!cache.aluna) app.innerHTML = `<p class="muted" style="padding:40px">Carregando…</p>`;
-  const d = await api("inicioAluna");
+  const h0 = location.hash, d = await api("inicioAluna");
+  if (location.hash !== h0) { cache.aluna = d; return; } // mudou de tela enquanto carregava (ex.: foi para a apresentação do Lumi)
   cache.aluna = d;
   const primeiro = (d.nome || sess.nome || "").split(" ")[0];
   const T = { hoje: `Oi, <span class="hl">${esc(primeiro)}</span>!`, aulas: "Minha agenda", notas: "Minhas notas", materias: "Matérias", agenda: "Agenda", livros: "Livros", ler: "Ler em voz alta", ensina: "Me ensina", erros: "Caderno de erros", aprender: "Aprender com vídeos", banco: "Estrelas e prêmios" };
@@ -1405,7 +1408,7 @@ function ligarGravador() {
 function ligarAluna(d) {
   const corpo = $("#corpo");
   if ($("#g-ligar")) ligarGravador();
-  const exec = async (acao, dados, msg, b) => { if (b) b.disabled = true; try { await api(acao, dados); toast(msg); render(); } catch (e) { toast(e.message); if (b) b.disabled = false; } };
+  const exec = async (acao, dados, msg, b) => { if (b) b.disabled = true; try { await api(acao, dados); toast(msg); render(); return true; } catch (e) { toast(e.message); if (b) b.disabled = false; return false; } };
   corpo.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.dever) { return exec("deverFeito", { id: b.dataset.dever }, "Anotado! Um adulto vai conferir.", b); }
@@ -1416,7 +1419,7 @@ function ligarAluna(d) {
     if (b.dataset.humor) { humorSel = b.dataset.humor; render(); return; }
     if (b.dataset.energia) {
       const h = humorSel, en = b.dataset.energia; b.disabled = true;
-      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); }).catch(err => toast(err.message));
+      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); lumiEvento("humor"); }).catch(err => toast(err.message));
       if (h === "triste" || h === "irritada") { toast("Obrigada por contar. Antes de começar, 1 minuto de respiração."); respiracao(ok => salvarH(ok)); }
       else salvarH(false);
       return;
@@ -1425,7 +1428,7 @@ function ligarAluna(d) {
     else if (b.dataset.nver) { notasVer = notasVer === b.dataset.nver && b.dataset.nver.includes("-") ? "todas" : b.dataset.nver; render(); }
     else if (b.dataset.sem) { semanaOff = Math.max(-1, Math.min(1, semanaOff + Number(b.dataset.sem))); render(); }
     else if (b.dataset.rini) { const h = (cache.aluna && cache.aluna.hoje) || hoje(); exec("marcarFeito", { item: `${h}-ri-${b.dataset.rini}` }, "Valendo! Faça com calma.", b); }
-    else if (b.dataset.rfim) { const h = (cache.aluna && cache.aluna.hoje) || hoje(); exec("marcarFeito", { item: `${h}-r-${b.dataset.rfim}` }, "Muito bem!", b); }
+    else if (b.dataset.rfim) { const h = (cache.aluna && cache.aluna.hoje) || hoje(); exec("marcarFeito", { item: `${h}-r-${b.dataset.rfim}` }, "Muito bem!", b).then(ok => ok && lumiEvento("terminei")); }
     else if (b.dataset.vai) { const el = document.getElementById("estudo-hoje"); if (el) el.scrollIntoView({ behavior: "smooth" }); }
     else if (b.dataset.feito) { if (b.dataset.volta) { b.disabled = true; api("marcarFeito", { item: b.dataset.feito }).then(() => { toast("Muito bem!"); location.hash = b.dataset.volta; }).catch(e => { toast(e.message); b.disabled = false; }); } else exec("marcarFeito", { item: b.dataset.feito }, "Muito bem!", b); }
     else if (b.dataset.lvedit) { const f = corpo.querySelector(`[data-edit-form="${b.dataset.lvedit}"]`); f.hidden = !f.hidden; }
@@ -1725,64 +1728,151 @@ function frasesLumi(txt) {
   const t = String(txt || "").replace(/<[^>]+>/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
   return t ? t.match(/[^.!?]+[.!?]*\s*/g).map(x => x.trim()).filter(Boolean) : [];
 }
-function lumiSVG() {
-  // cabeça e corpo em leque de triângulos (efeito low-poly)
-  const leque = (cx, cy, pts, cls) => pts.map((p, k) => { const q = pts[(k + 1) % pts.length]; return `<polygon class="${cls}" style="--f:${[0.2, 0.32, 0.14, 0.26, 0.38, 0.18][k % 6]}" points="${cx},${cy} ${p[0]},${p[1]} ${q[0]},${q[1]}"/>`; }).join("");
-  const cab = []; for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; cab.push([+(80 + Math.cos(a) * 52).toFixed(1), +(62 + Math.sin(a) * 45).toFixed(1)]); }
-  const corpo = [[60, 116], [80, 110], [100, 116], [104, 132], [94, 152], [80, 168], [66, 152], [56, 132]];
-  return `<svg class="lumi-svg" viewBox="0 0 160 186" aria-hidden="true">
-    <g class="l-anel"><circle cx="80" cy="64" r="64"/><circle cx="80" cy="64" r="76"/></g>
-    <g class="l-orbita"><circle cx="80" cy="-6" r="4"/><circle cx="150" cy="64" r="3"/><circle cx="12" cy="90" r="3.5"/></g>
-    <g class="l-corpo">${leque(80, 136, corpo, "l-tri")}
-      <g class="l-braco l-be"><polygon class="l-tri" style="--f:.3" points="58,122 38,130 44,140 60,132"/></g>
-      <g class="l-braco l-bd"><polygon class="l-tri" style="--f:.3" points="102,122 122,130 116,140 100,132"/></g>
-    </g>
-    <g class="l-cabeca">
-      <line class="l-antena" x1="80" y1="18" x2="80" y2="6"/><circle class="l-ponta" cx="80" cy="5" r="4.5"/>
-      <circle class="l-orelha" cx="27" cy="62" r="8"/><circle class="l-orelha" cx="133" cy="62" r="8"/>
-      ${leque(80, 62, cab, "l-tri")}
-      <rect class="l-visor" x="42" y="40" width="76" height="46" rx="20"/>
-      <g class="l-olhos"><g class="l-pisca">
-        <circle class="l-brilho" cx="63" cy="62" r="13"/><circle class="l-brilho" cx="97" cy="62" r="13"/>
-        <circle class="l-olho" cx="63" cy="62" r="8"/><circle class="l-olho" cx="97" cy="62" r="8"/>
-        <path class="l-feliz" d="M54 65q9-11 18 0M88 65q9-11 18 0"/>
-        <path class="l-sobr" d="M54 50l15 4M106 50l-15 4"/>
-      </g></g>
-      <rect class="l-boca" x="73" y="76" width="14" height="4" rx="2"/>
-    </g>
-  </svg>`;
+/* ---------- Lumi: esfera de energia (canvas + anéis HUD em SVG) ----------
+   Camadas de luz que se misturam (como uma bola de plasma), núcleo que pulsa com a fala e anéis que giram.
+   Cada estado muda as cores e a energia: oi (calmo), ouvindo (segue o volume da voz), pensando (gira rápido),
+   fala (pulsa a cada sílaba), feliz (dourado), preocupado (luz mais fraca). */
+const ORBE_COR = {
+  oi: [[56, 189, 248], [129, 140, 248], [45, 212, 191]],
+  ouvindo: [[34, 211, 238], [59, 130, 246], [52, 211, 153]],
+  pensando: [[168, 85, 247], [99, 102, 241], [56, 189, 248]],
+  fala: [[56, 189, 248], [232, 121, 249], [129, 140, 248]],
+  feliz: [[250, 204, 21], [244, 114, 182], [56, 189, 248]],
+  preocupado: [[251, 146, 60], [148, 163, 184], [99, 102, 241]]
+};
+const ORBE_EN = { oi: 0.28, ouvindo: 0.32, pensando: 0.6, fala: 0.48, feliz: 0.8, preocupado: 0.16 };
+function orbeHTML(mini) {
+  const tic = Array.from({ length: 48 }, (_, k) => { const a = k / 48 * Math.PI * 2, r1 = k % 4 ? 95 : 92, r2 = 98; return `M${(100 + Math.cos(a) * r1).toFixed(1)} ${(100 + Math.sin(a) * r1).toFixed(1)}L${(100 + Math.cos(a) * r2).toFixed(1)} ${(100 + Math.sin(a) * r2).toFixed(1)}`; }).join("");
+  return `<div class="orbe${mini ? " mini" : ""}" aria-hidden="true">
+    <svg class="orbe-hud" viewBox="0 0 200 200">
+      <g class="h-tic"><path d="${tic}"/></g>
+      <g class="h-arco"><circle cx="100" cy="100" r="86" pathLength="100" stroke-dasharray="18 7 3 7 26 7 3 29"/></g>
+      <g class="h-arco2"><circle cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="1 4"/></g>
+      <g class="h-nos"><circle cx="100" cy="14" r="2.6"/><circle cx="186" cy="100" r="1.8"/><circle cx="39" cy="161" r="2.2"/></g>
+      <g class="h-onda"><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="70"/></g>
+    </svg>
+    <canvas class="orbe-cv"></canvas><span class="orbe-reflexo"></span></div>`;
 }
-function criaLumi(cena) {
+function criaOrbe(raiz) {
+  const cv = raiz.querySelector(".orbe-cv"), ctx = cv.getContext("2d"), caixa = raiz.querySelector(".orbe") || raiz;
   const reduz = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  cena.innerHTML = `<div class="lumi-deco" aria-hidden="true"><i style="--x:8%;--y:14%;--d:0s"></i><i style="--x:76%;--y:10%;--d:-2s"></i><i style="--x:84%;--y:56%;--d:-4s"></i><i style="--x:4%;--y:60%;--d:-1s"></i>${Array.from({ length: 10 }, (_, k) => `<b style="--x:${(k * 37) % 100}%;--y:${(k * 53) % 90}%;--d:-${k * 0.7}s"></b>`).join("")}</div>
-    <button type="button" class="lumi" id="lumi" aria-label="Lumi, o robozinho. Toque para brincar."><span class="l-luz"></span>${lumiSVG()}<span class="l-sombra"></span></button>
+  const mini = caixa.classList.contains("mini");
+  const O = { estado: "oi", vol: 0, pulso: 0, falando: false, en: 0.3, t: Math.random() * 100, mx: 0, my: 0, cores: ORBE_COR.oi.map(c => c.slice()) };
+  const blobs = [0, 1, 2, 3].map(k => ({ cor: k % 3, fase: Math.random() * 6.28, vel: 0.35 + k * 0.17, ox: Math.random() * 6.28, h: [2, 3, 4, 5].map(n => ({ n, a: 0.05 + Math.random() * 0.09, f: Math.random() * 6.28, w: (0.4 + Math.random() * 0.9) * (Math.random() < 0.5 ? -1 : 1) })) }));
+  let W = 0, raf = 0, ult = 0;
+  O.estadoDe = s => { if (!ORBE_COR[s]) s = "oi"; O.estado = s; caixa.dataset.estado = s; if (O.redesenha) { O.cores = ORBE_COR[s].map(c => c.slice()); O.redesenha(); } };
+  O.setVol = v => { O.vol = Math.max(0, Math.min(1, v)); caixa.style.setProperty("--vol", O.vol.toFixed(2)); };
+  O.setFala = f => { O.falando = f; caixa.classList.toggle("fala", f); };
+  O.bate = (q = 0.6) => { O.pulso = Math.min(1, O.pulso + q); };
+  O.olha = (x, y) => { O.mx = x; O.my = y; };
+  const mistura = (a, b, k) => a + (b - a) * k;
+  function desenha(dt) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), lado = Math.round(cv.clientWidth * dpr);
+    if (!lado) return;
+    if (lado !== W) { W = cv.width = cv.height = lado; }
+    const alvoCor = ORBE_COR[O.falando && O.estado === "oi" ? "fala" : O.estado];
+    O.cores.forEach((c, i) => { for (let k = 0; k < 3; k++) c[k] = mistura(c[k], alvoCor[i][k], 0.06); });
+    const alvoEn = (O.falando ? Math.max(ORBE_EN[O.estado], ORBE_EN.fala) : ORBE_EN[O.estado]) + O.vol * 0.8 + O.pulso * 0.5;
+    O.en = mistura(O.en, alvoEn, 0.08); O.pulso *= 0.9;
+    O.t += dt * (0.6 + O.en * 1.4);
+    const c = W / 2, R = W * 0.4, t = O.t, rgb = (k, a) => `rgba(${O.cores[k].map(Math.round).join(",")},${a})`;
+    ctx.clearRect(0, 0, W, W);
+    // brilho em volta
+    let g = ctx.createRadialGradient(c, c, R * 0.6, c, c, c);
+    g.addColorStop(0, rgb(0, 0.32 + O.en * 0.25)); g.addColorStop(1, rgb(1, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c, 0, 6.2832); ctx.fill();
+    // corpo da esfera (vidro escuro)
+    g = ctx.createRadialGradient(c - R * 0.3, c - R * 0.35, R * 0.1, c, c, R);
+    g.addColorStop(0, "rgba(22,34,82,.96)"); g.addColorStop(1, "rgba(3,7,24,.98)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, R, 0, 6.2832); ctx.fill();
+    // luzes dentro da esfera
+    ctx.save(); ctx.beginPath(); ctx.arc(c, c, R * 0.985, 0, 6.2832); ctx.clip();
+    ctx.globalCompositeOperation = "lighter";
+    const pts = mini ? 36 : 72, ex = O.mx * R * 0.12, ey = O.my * R * 0.12;
+    blobs.forEach((b, bi) => {
+      const cx = c + Math.cos(t * b.vel * 0.7 + b.ox) * R * 0.16 + ex, cy = c + Math.sin(t * b.vel * 0.9 + b.ox) * R * 0.16 + ey;
+      const rb = R * (0.5 + bi * 0.06);
+      ctx.beginPath();
+      for (let p = 0; p <= pts; p++) {
+        const a = p / pts * 6.2832;
+        let d = 1; b.h.forEach(h => { d += h.a * (0.6 + O.en * 1.6) * Math.sin(h.n * a + h.f + t * h.w); });
+        const x = cx + Math.cos(a) * rb * d, y = cy + Math.sin(a) * rb * d;
+        p ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      const gb = ctx.createRadialGradient(cx, cy, 0, cx, cy, rb * 1.25);
+      gb.addColorStop(0, rgb(b.cor, 0.42 + Math.min(O.en, 0.7) * 0.18)); gb.addColorStop(0.65, rgb(b.cor, 0.16)); gb.addColorStop(1, rgb(b.cor, 0));
+      ctx.fillStyle = gb; ctx.fill();
+    });
+    // núcleo
+    const rn = R * (0.16 + Math.min(O.en, 1) * 0.1 + O.pulso * 0.08);
+    g = ctx.createRadialGradient(c + ex, c + ey, 0, c + ex, c + ey, rn * 2.2);
+    g.addColorStop(0, `rgba(255,255,255,${0.45 + Math.min(O.en, 0.8) * 0.3})`); g.addColorStop(0.3, rgb(0, 0.32)); g.addColorStop(1, rgb(0, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c + ex, c + ey, rn * 2.2, 0, 6.2832); ctx.fill();
+    // linhas de grade (latitude) bem fracas: dá o ar de "esfera tecnológica"
+    if (!mini) {
+      ctx.globalCompositeOperation = "source-over"; ctx.lineWidth = Math.max(1, W / 400);
+      for (let k = -2; k <= 2; k++) { ctx.strokeStyle = rgb(2, 0.08); ctx.beginPath(); ctx.ellipse(c, c + k * R * 0.3, R * Math.sqrt(1 - (k * 0.3) ** 2), R * 0.08, 0, 0, 6.2832); ctx.stroke(); }
+      ctx.strokeStyle = rgb(2, 0.07); ctx.beginPath(); ctx.ellipse(c, c, R * Math.abs(Math.cos(t * 0.2)), R, 0, 0, 6.2832); ctx.stroke();
+    }
+    ctx.restore();
+    // borda luminosa
+    ctx.lineWidth = Math.max(1, W / 160);
+    g = ctx.createLinearGradient(c - R, c - R, c + R, c + R); g.addColorStop(0, rgb(0, 0.9)); g.addColorStop(0.5, rgb(1, 0.35)); g.addColorStop(1, rgb(2, 0.85));
+    ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(c, c, R, 0, 6.2832); ctx.stroke();
+  }
+  function quadro(ts) {
+    if (!document.documentElement.contains(cv)) { raf = 0; return; }
+    raf = requestAnimationFrame(quadro);
+    if (document.hidden) return;
+    const dt = ult ? Math.min(0.05, (ts - ult) / 1000) : 0.016;
+    // parada (mini, sem falar nem ouvir) roda a 30 quadros por segundo
+    if (mini && !O.falando && O.vol < 0.02 && O.estado === "oi" && ts - ult < 30) return;
+    ult = ts; desenha(dt);
+  }
+  O.estadoDe("oi");
+  if (reduz) { O.en = 0.3; requestAnimationFrame(() => desenha(0)); O.redesenha = () => desenha(0); }
+  else raf = requestAnimationFrame(quadro);
+  return O;
+}
+// fala do Lumi em voz alta, uma frase por vez (o Chrome corta falas longas); devolve uma função que cancela
+function falaLumi(texto, { fim, silaba } = {}) {
+  const s = window.speechSynthesis, fr = frasesLumi(texto);
+  const meu = (falaLumi.fila = (falaLumi.fila || 0) + 1);
+  try { s && s.cancel(); } catch (e) { }
+  const acabar = () => { if (meu !== falaLumi.fila) return; fim && fim(); };
+  if (!s || !fr.length) { setTimeout(acabar, 600); return () => { falaLumi.fila++; }; }
+  let k = 0;
+  const prox = () => {
+    if (meu !== falaLumi.fila) return;
+    if (k >= fr.length) return acabar();
+    const u = new SpeechSynthesisUtterance(fr[k++]), v = vozLumi();
+    u.lang = "pt-BR"; u.rate = 1.03; u.pitch = 1.05; if (v) u.voice = v;
+    // o Chrome às vezes não avisa o fim da fala: um relógio de segurança evita travar a conversa
+    let feito = false; const seg = setTimeout(() => { if (!feito) { feito = true; prox(); } }, 2500 + u.text.length * 95);
+    u.onend = u.onerror = () => { if (feito) return; feito = true; clearTimeout(seg); prox(); };
+    u.onboundary = () => silaba && silaba();
+    try { s.speak(u); } catch (e) { feito = true; clearTimeout(seg); acabar(); }
+  };
+  prox();
+  return () => { falaLumi.fila++; try { s.cancel(); } catch (e) { } };
+}
+function criaLumi(cena, opc = {}) {
+  const reduz = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  cena.innerHTML = `${opc.semDeco ? "" : `<div class="lumi-deco" aria-hidden="true">${Array.from({ length: 14 }, (_, k) => `<b style="--x:${(k * 37) % 100}%;--y:${(k * 53) % 90}%;--d:-${k * 0.7}s"></b>`).join("")}</div>`}
+    <button type="button" class="lumi" id="lumi" aria-label="Lumi, o seu copiloto. Toque para brincar.">${orbeHTML(false)}</button>
     <div class="lumi-balao" id="lumi-balao" aria-live="polite"></div><div class="lumi-confete" aria-hidden="true"></div>`;
   const el = $("#lumi", cena), balao = $("#lumi-balao", cena), conf = $(".lumi-confete", cena);
-  const L = { el, base: "oi", falando: false, fila: 0, txt: "" };
-  L.estado = s => { if (L.base === s) return; el.classList.remove("oi", "ouvindo", "pensando", "feliz", "preocupado"); el.classList.add(s); L.base = s; };
-  L.vol = v => { el.style.setProperty("--vol", Math.max(0, Math.min(1, v)).toFixed(2)); };
+  const orbe = criaOrbe(el);
+  const L = { el, orbe, base: "oi", falando: false, txt: "", cancela: null };
+  L.estado = s => { if (L.base === s) return; el.classList.remove("oi", "ouvindo", "pensando", "feliz", "preocupado"); el.classList.add(s); L.base = s; orbe.estadoDe(s); };
+  L.vol = v => orbe.setVol(v);
   L.balao = html => { if (L.txt === html) return; L.txt = html; balao.classList.remove("entra"); void balao.offsetWidth; balao.innerHTML = html; balao.classList.add("entra"); };
-  L.calar = () => { L.fila++; try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } L.falando = false; el.classList.remove("fala"); };
+  L.calar = () => { if (L.cancela) L.cancela(); L.cancela = null; L.falando = false; orbe.setFala(false); };
   // mostra no balão e fala em voz alta; "depois" roda quando a fala termina (ou logo, sem voz)
   L.diz = (html, depois, falado) => {
     L.balao(html); L.calar();
-    const meu = ++L.fila, s = window.speechSynthesis, fr = frasesLumi(falado != null ? falado : html);
-    const fim = () => { if (meu !== L.fila) return; L.falando = false; el.classList.remove("fala"); depois && depois(); };
-    if (!s || !fr.length) { setTimeout(fim, 600); return; }
-    L.falando = true; el.classList.add("fala");
-    let k = 0;
-    const prox = () => {
-      if (meu !== L.fila) return;
-      if (k >= fr.length) return fim();
-      const u = new SpeechSynthesisUtterance(fr[k++]), v = vozLumi();
-      u.lang = "pt-BR"; u.rate = 1; u.pitch = 1.15; if (v) u.voice = v;
-      // o Chrome às vezes não avisa o fim da fala: um relógio de segurança evita travar a conversa
-      let feito = false; const seg = setTimeout(() => { if (!feito) { feito = true; prox(); } }, 2500 + u.text.length * 95);
-      u.onend = u.onerror = () => { if (feito) return; feito = true; clearTimeout(seg); prox(); };
-      u.onboundary = () => { el.classList.remove("silaba"); void el.offsetWidth; el.classList.add("silaba"); };
-      try { s.speak(u); } catch (e) { feito = true; clearTimeout(seg); fim(); }
-    };
-    prox();
+    L.falando = true; orbe.setFala(true);
+    L.cancela = falaLumi(falado != null ? falado : html, { silaba: () => orbe.bate(0.35), fim: () => { L.falando = false; orbe.setFala(false); depois && depois(); } });
   };
   L.confete = () => {
     if (reduz) return;
@@ -1790,19 +1880,14 @@ function criaLumi(cena) {
     conf.innerHTML = Array.from({ length: 18 }, (_, k) => `<i style="--a:${Math.round(k * 20 + Math.random() * 12)}deg;--r:${90 + Math.round(Math.random() * 70)}px;--c:${cores[k % 5]};--d:${(Math.random() * 0.15).toFixed(2)}s"></i>`).join("");
     clearTimeout(L._c); L._c = setTimeout(() => { conf.innerHTML = ""; }, 1700);
   };
-  L.boing = () => { el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing"); };
-  // os olhos acompanham o dedo ou o mouse (um quadro por vez)
-  let pend = null;
+  L.boing = () => { orbe.bate(1); el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing"); };
+  // o brilho do núcleo acompanha o dedo ou o mouse
   cena.addEventListener("pointermove", ev => {
     if (reduz) return;
-    if (pend) { pend = ev; return; } pend = ev;
-    requestAnimationFrame(() => {
-      const r = el.getBoundingClientRect(), dx = pend.clientX - (r.left + r.width / 2), dy = pend.clientY - (r.top + r.height * 0.35), d = Math.hypot(dx, dy) || 1;
-      el.style.setProperty("--ox", (dx / d * Math.min(5, d / 30)).toFixed(1)); el.style.setProperty("--oy", (dy / d * Math.min(4, d / 30)).toFixed(1));
-      pend = null;
-    });
+    const r = el.getBoundingClientRect(), dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1;
+    orbe.olha(dx / d * Math.min(1, d / 200), dy / d * Math.min(1, d / 200));
   });
-  cena.addEventListener("pointerleave", () => { el.style.setProperty("--ox", 0); el.style.setProperty("--oy", 0); });
+  cena.addEventListener("pointerleave", () => orbe.olha(0, 0));
   L.estado("oi"); el.classList.add("oi");
   return L;
 }
@@ -1846,6 +1931,358 @@ function medidorVoz(L) {
   return M;
 }
 const LUMI_CARINHO = ["Hihi, faz cócegas!", "Eu adoro aprender com você!", "Bip bop! Estou pronto.", "Sabia que eu fico mais brilhante quando você me ensina?", "Oba, um toquinho!", "Você é a minha professora favorita!"];
+
+/* ---------- Lumi copiloto: presente em todas as telas (função lumi no Supabase) ---------- */
+const AVISO_LUMI = "Ops, minha luz piscou e eu não consegui pensar agora. Tenta de novo daqui a pouquinho?";
+async function chamaLumi(corpo) {
+  const cfg = window.ESTUDOS || {};
+  let r;
+  try {
+    const res = await fetch(cfg.url + "/functions/v1/lumi", { method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.chave, Authorization: "Bearer " + cfg.chave }, body: JSON.stringify(Object.assign({ token: sess && sess.token }, corpo)) });
+    r = await res.json();
+  } catch (e) { throw new Error(sess && sess.papel === "adulto" ? "Sem conexão com a função do Lumi." : AVISO_LUMI); }
+  if (!r || !r.ok) throw new Error((r && r.erro) || AVISO_LUMI);
+  return r;
+}
+// ouvir a voz dela (reconhecimento do Chrome): devolve o texto quando ela para de falar
+function ouvinte({ onParcial, onFim, onErro, silencio = 1800, max = 40000, espera = 8000 } = {}) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { onErro && onErro("sem"); return null; }
+  const rec = new SR(); rec.lang = "pt-BR"; rec.continuous = true; rec.interimResults = true;
+  let final = "", parcial = "", tSil = 0, tMax = 0, acabou = false;
+  const texto = () => (final + " " + parcial).replace(/\s+/g, " ").trim();
+  const fim = () => { if (acabou) return; acabou = true; clearTimeout(tSil); clearTimeout(tMax); try { rec.stop(); } catch (e) { } onFim && onFim(texto()); };
+  rec.onresult = ev => {
+    parcial = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) final += " " + x[0].transcript; else parcial += x[0].transcript; }
+    onParcial && onParcial(texto());
+    clearTimeout(tSil); tSil = setTimeout(fim, silencio);
+  };
+  rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { acabou = true; clearTimeout(tSil); clearTimeout(tMax); onErro && onErro("permissao"); } };
+  rec.onend = fim;
+  try { rec.start(); } catch (e) { onErro && onErro("falha"); return null; }
+  tMax = setTimeout(fim, max); tSil = setTimeout(fim, espera);
+  return { parar: fim, cancelar: () => { acabou = true; clearTimeout(tSil); clearTimeout(tMax); try { rec.abort(); } catch (e) { } } };
+}
+const ICO_MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const ICO_ENV = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>';
+const ICO_SOM = m => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>${m ? '<path d="M17 9l5 6M22 9l-5 6"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7"/>'}</svg>`;
+// telas onde o Lumi do canto não aparece (já têm voz própria, são jogos cronometrados ou é a apresentação)
+const LUMI_FORA = ["entrar", "meensina", "conversa", "tabuada", "pare", "pausa", "lumi-oi", "adulto"];
+let LUMI_PROVA = null; // a tela da prova avisa título, matéria e se vale nota
+const LD = { el: null, orbe: null, aberto: false, estado: null, carregando: null, ouv: null, calar: null, ocupado: false, ultProativo: 0, ocioso: 0, mudo: !!store.get("lumi-mudo", false) };
+const podeFalarSozinho = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
+function lumiSilencio() {
+  const c = (LD.estado && LD.estado.config) || {}, h = new Date(), m = h.getHours() * 60 + h.getMinutes();
+  const min = s => { const [a, b] = String(s || "").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
+  const de = min(c.silencioDe || "21:30"), ate = min(c.silencioAte || "07:00");
+  return de > ate ? (m >= de || m < ate) : (m >= de && m < ate);
+}
+function textoVisivel(el) { return el ? String(el.innerText || "").replace(/\s+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500) : ""; }
+function agoraTexto(d) {
+  try {
+    const h = d.hoje || hoje(), seq = sequenciaDia(d, h), est = estudoFeito(d, h);
+    const em = seq.find(s => s.r && s.r._ini && !s.r._feito); if (em) return "fazendo agora: " + em.r.titulo;
+    const p = seq.find(s => s.estudo ? !est : !s.r._feito);
+    return !p ? "tudo feito por hoje" : p.estudo ? "hora dos estudos do plano de hoje" : `${p.r.titulo} (${p.r.hora})`;
+  } catch (e) { return ""; }
+}
+// o que o Lumi fica sabendo da tela atual: só o que já está na tela dela
+function lumiTela() {
+  const r = rota(), d = cache.aluna;
+  if (r[0] === "prova") { const P = LUMI_PROVA || {}; return { nome: "atividade", modo: P.valeNota ? "prova" : "estudo", titulo: P.titulo, materia: P.materia, texto: textoVisivel($(".qcol") || $("#app")) }; }
+  if (r[0] === "revisar") return { nome: "caderno de erros (revisão)", modo: "estudo", texto: textoVisivel($("#app")) };
+  if (r[0] === "resultado") return { nome: "resultado de uma atividade", texto: textoVisivel($("#app")) };
+  if (r[0] === "video") return { nome: "vídeo de aula", modo: "estudo", titulo: ($("#app h1") || $("#app h2") || {}).textContent || "" };
+  const aba = r[0] === "aluna" ? (r[1] || "hoje") : (r[0] || "hoje");
+  return { nome: aba, agora: d ? agoraTexto(d) : "" };
+}
+function lumiDestino(dst) {
+  if (String(dst).startsWith("item:")) {
+    const id = dst.slice(5), d = cache.aluna, p = d && (d.plano || []).find(x => x._id === (d.hoje || hoje()));
+    const it = p && (p.itens || []).find(x => x.id === id);
+    const m = it && acaoItem(d, it).match(/href="([^"]+)"/);
+    return m ? m[1].replace(/&amp;/g, "&") : "#/hoje";
+  }
+  return "#/" + ({ agenda: "aulas" }[dst] || dst);
+}
+function lumiDockMonta() {
+  if (LD.el) return;
+  const el = document.createElement("div"); el.className = "ld"; el.id = "lumi-dock";
+  el.innerHTML = `<div class="ld-painel" role="dialog" aria-label="Conversa com o Lumi" hidden>
+      <div class="ld-top"><div><b>Lumi</b><span class="ld-st">Seu copiloto de estudos</span></div><button type="button" class="ld-icone ld-mudo" aria-label="Som do Lumi">${ICO_SOM(LD.mudo)}</button><button type="button" class="ld-icone ld-x" aria-label="Fechar">×</button></div>
+      <div class="ld-msgs" aria-live="polite"></div>
+      <div class="ld-sug"><button type="button" data-sug="O que eu faço agora?">O que eu faço agora?</button><button type="button" data-sug="Me ajuda a pensar nesta atividade?">Me ajuda a pensar</button><button type="button" data-sug="Me conta uma curiosidade?">Uma curiosidade</button></div>
+      <form class="ld-form"><button type="button" class="ld-mic" aria-label="Falar com o Lumi">${ICO_MIC}</button><input class="ld-in" maxlength="400" autocomplete="off" placeholder="Fale ou escreva para o Lumi"><button class="ld-env" aria-label="Enviar">${ICO_ENV}</button></form>
+    </div>
+    <div class="ld-bal" hidden><p></p><button type="button" class="ld-icone ld-balx" aria-label="Fechar">×</button></div>
+    <button type="button" class="ld-bola" aria-label="Falar com o Lumi"><span class="ld-ping"></span>${orbeHTML(true)}</button><div class="ld-confete" aria-hidden="true"></div>`;
+  document.body.appendChild(el);
+  LD.el = el; LD.orbe = criaOrbe($(".ld-bola", el));
+  const painel = $(".ld-painel", el), inp = $(".ld-in", el);
+  $(".ld-bola", el).onclick = () => { if (!LD.aberto) { abrePainel(); lumiOuvir(); } else if (LD.ouv) LD.ouv.parar(); else lumiOuvir(); };
+  $(".ld-x", el).onclick = fechaPainel;
+  $(".ld-mudo", el).onclick = () => { LD.mudo = !LD.mudo; store.set("lumi-mudo", LD.mudo); $(".ld-mudo", el).innerHTML = ICO_SOM(LD.mudo); if (LD.mudo && LD.calar) LD.calar(); };
+  $(".ld-mic", el).onclick = () => { if (LD.ouv) LD.ouv.parar(); else lumiOuvir(); };
+  $(".ld-form", el).onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ""; lumiEnviar(t, { voz: false }); };
+  $(".ld-sug", el).onclick = e => { const b = e.target.closest("[data-sug]"); if (b) lumiEnviar(b.dataset.sug, { voz: false }); };
+  $(".ld-bal", el).onclick = e => { if (e.target.closest(".ld-balx")) { $(".ld-bal", el).hidden = true; return; } abrePainel(); };
+  $(".ld-msgs", el).onclick = e => { const a = e.target.closest("[data-ir]"); if (a) { fechaPainel(); location.hash = a.dataset.ir; } };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && LD.aberto) fechaPainel(); });
+  function abrePainel() { LD.aberto = true; painel.hidden = false; el.classList.add("aberto"); $(".ld-bal", el).hidden = true; const m = $(".ld-msgs", el); m.scrollTop = m.scrollHeight; }
+  function fechaPainel() { LD.aberto = false; painel.hidden = true; el.classList.remove("aberto"); if (LD.ouv) LD.ouv.cancelar(); LD.ouv = null; lumiEstado("oi"); }
+  LD.abrePainel = abrePainel;
+}
+function lumiEstado(s, st) {
+  if (!LD.el) return;
+  LD.orbe.estadoDe(s); LD.el.dataset.estado = s;
+  if (st != null) $(".ld-st", LD.el).textContent = st;
+}
+function lumiMsg(quem, texto, extra = "") {
+  if (!LD.el) return;
+  const m = $(".ld-msgs", LD.el), div = document.createElement("div");
+  div.className = "ld-m " + quem; div.innerHTML = `<p>${esc(texto)}</p>${extra}`;
+  m.appendChild(div); m.scrollTop = m.scrollHeight;
+  while (m.children.length > 40) m.firstChild.remove();
+}
+function lumiFalar(texto, depois) {
+  if (LD.calar) LD.calar();
+  if (LD.mudo || !podeFalarSozinho()) { depois && setTimeout(depois, 400); return; }
+  LD.orbe.setFala(true);
+  LD.calar = falaLumi(texto, { silaba: () => LD.orbe.bate(0.4), fim: () => { LD.orbe.setFala(false); LD.calar = null; depois && depois(); } });
+}
+function lumiOuvir() {
+  if (!LD.el || LD.ocupado) return;
+  if (LD.calar) { LD.calar(); LD.calar = null; LD.orbe.setFala(false); }
+  const inp = $(".ld-in", LD.el), mic = $(".ld-mic", LD.el);
+  const M = medidorVoz({ vol: v => LD.orbe.setVol(v) });
+  LD.ouv = ouvinte({
+    onParcial: t => { inp.value = t; M.pulso(); },
+    onFim: t => { LD.ouv = null; M.parar(); mic.classList.remove("on"); lumiEstado("oi", "Seu copiloto de estudos"); inp.value = ""; if (t) lumiEnviar(t, { voz: true }); },
+    onErro: tipo => { LD.ouv = null; M.parar(); mic.classList.remove("on"); lumiEstado("oi", tipo === "sem" ? "Este navegador não tem microfone para mim. Escreva aqui embaixo." : "Preciso que um adulto libere o microfone no Chrome."); inp.focus(); }
+  });
+  if (LD.ouv) { M.iniciar(); mic.classList.add("on"); lumiEstado("ouvindo", "Estou ouvindo…"); }
+}
+async function lumiEnviar(fala, { voz = false, gatilho = "" } = {}) {
+  if (!LD.el || LD.ocupado) return;
+  LD.ocupado = true;
+  if (fala) lumiMsg("ela", fala);
+  lumiEstado("pensando", "Pensando…");
+  let r;
+  try { r = await chamaLumi({ acao: "conversar", fala, gatilho: gatilho || undefined, tela: lumiTela() }); }
+  catch (e) {
+    LD.ocupado = false; lumiEstado("preocupado", "Não consegui pensar agora");
+    if (fala || LD.aberto) lumiMsg("lumi", e.message);
+    setTimeout(() => lumiEstado("oi", "Seu copiloto de estudos"), 4000);
+    return;
+  }
+  LD.ocupado = false;
+  const a = r.acao || {}, alvo = a.tipo === "abrir" ? lumiDestino(a.destino) : "";
+  lumiMsg("lumi", r.fala, alvo ? `<button type="button" class="ld-ir" data-ir="${esc(alvo)}">Abrir</button>` : "");
+  if (r.teste && (r.alerta || (r.lembrou || []).length)) lumiMsg("app", `Teste do adulto (nada foi gravado).${r.alerta ? ` Alerta ${r.alerta.gravidade}: ${r.alerta.motivo}` : ""}${(r.lembrou || []).length ? ` Lembraria: ${r.lembrou.map(m => m.fato).join("; ")}` : ""}`);
+  if (!LD.aberto) { const b = $(".ld-bal", LD.el); $("p", b).textContent = r.fala; b.hidden = false; clearTimeout(LD._bal); LD._bal = setTimeout(() => { b.hidden = true; }, 20000); }
+  lumiEstado(r.estado || "oi", "Seu copiloto de estudos");
+  if (a.tipo === "confete") lumiConfete();
+  lumiFalar(r.fala, () => {
+    lumiEstado("oi");
+    if (a.tipo === "respirar") respiracao(() => { });
+    else if (alvo && !gatilho) location.hash = alvo;
+    else if (voz && LD.aberto && /\?\s*$/.test(r.fala)) lumiOuvir();
+  });
+}
+function lumiConfete() {
+  if (!LD.el || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  const c = $(".ld-confete", LD.el), cores = ["#7FD6FF", "#FFD34A", "#FF8AC8", "#8CF5B5", "#C4B5FD"];
+  c.innerHTML = Array.from({ length: 16 }, (_, k) => `<i style="--a:${Math.round(k * 22 + Math.random() * 10)}deg;--r:${60 + Math.round(Math.random() * 60)}px;--c:${cores[k % 5]}"></i>`).join("");
+  clearTimeout(LD._c); LD._c = setTimeout(() => { c.innerHTML = ""; }, 1500);
+}
+// a iniciativa do Lumi: no máximo uma fala a cada 15 minutos (comemorar não espera), nunca na prova nem no horário de silêncio
+function lumiGatilho(g) {
+  const c = LD.estado && LD.estado.config;
+  if (!LD.el || LD.el.hidden || !c || !c.ligado || !c.proativo || !LD.estado.apresentacao) return;
+  if (!sess || sess.papel === "adulto" || lumiSilencio() || LD.ocupado || LD.ouv) return;
+  if (rota()[0] === "prova" && LUMI_PROVA && LUMI_PROVA.valeNota) return;
+  if (g !== "terminei" && Date.now() - LD.ultProativo < 15 * 60e3) return;
+  LD.ultProativo = Date.now();
+  lumiEnviar("", { gatilho: g });
+}
+window.addEventListener("lumi:evento", e => setTimeout(() => lumiGatilho(e.detail), 900));
+const lumiEvento = g => window.dispatchEvent(new CustomEvent("lumi:evento", { detail: g }));
+// parada há 8 minutos numa atividade de estudo: o Lumi oferece ajuda (uma vez por tela)
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { LD.ocioso = Date.now(); }, { passive: true }));
+setInterval(() => {
+  const r = rota()[0];
+  if ((r === "prova" || r === "revisar") && LD.ocioso && Date.now() - LD.ocioso > 8 * 60e3 && LD.ociosoTela !== location.hash) { LD.ociosoTela = location.hash; lumiGatilho("ocioso"); }
+}, 30000);
+async function lumiCarrega() {
+  if (LD.estado || LD.carregando) return LD.carregando;
+  LD.carregando = chamaLumi({ acao: "estado" }).then(r => {
+    LD.estado = r;
+    (r.conversaHoje || []).filter(t => t.quem !== "app").forEach(t => lumiMsg(t.quem === "lumi" ? "lumi" : "ela", t.texto));
+  }).catch(() => { LD.estado = { config: { ligado: true, proativo: false }, apresentacao: true, falhou: true }; });
+  return LD.carregando;
+}
+// chamada a cada troca de tela
+async function lumiRota(r) {
+  if (r[0] !== "prova") LUMI_PROVA = null;
+  if (!sess) { if (LD.el) { LD.el.remove(); LD.el = null; LD.estado = null; LD.carregando = null; } return; }
+  lumiDockMonta();
+  LD.el.hidden = LUMI_FORA.includes(r[0]);
+  LD.el.classList.toggle("teste", sess.papel === "adulto");
+  if (LD.el.hidden) { if (LD.calar) LD.calar(); if (LD.ouv) LD.ouv.cancelar(); LD.ouv = null; return; }
+  await lumiCarrega();
+  if (LD.estado.config && LD.estado.config.ligado === false) { LD.el.hidden = true; return; }
+  const naHoje = !r[0] || r[0] === "hoje" || (r[0] === "aluna" && (!r[1] || r[1] === "hoje"));
+  if (!naHoje || sess.papel === "adulto") return;
+  // primeira vez: a apresentação do Lumi
+  if (!LD.estado.apresentacao && !store.get("lumi-oi-tentou-" + hoje(), false)) { store.set("lumi-oi-tentou-" + hoje(), true); location.hash = "#/lumi-oi"; return; }
+  const dia = hoje();
+  if (!store.get("lumi-abrir-" + dia, false)) { store.set("lumi-abrir-" + dia, true); setTimeout(() => lumiGatilho("abrir"), 1500); return; }
+  const d = cache.aluna;
+  const temConversa = d && (d.plano || []).some(p => p._id === dia && (p.itens || []).some(i => i.acao === "conversa"));
+  if (new Date().getHours() >= 17 && temConversa && !d.conversaHoje && !store.get("lumi-17h-" + dia, false)) { store.set("lumi-17h-" + dia, true); setTimeout(() => lumiGatilho("conversa"), 1500); }
+}
+
+/* ---------- Apresentação do Lumi (primeira vez): quem ele é, o que faz, teste do microfone e 4 perguntas ---------- */
+const LUMI_PODERES = [
+  ["conversa", "Fale comigo quando quiser", "É só tocar na bolinha de luz no canto da tela e falar. Também dá para escrever."],
+  ["pensar", "Eu te ajudo a pensar", "Quando você travar, eu faço perguntas que ajudam a pensar. A resposta pronta eu não dou: quem aprende é você!"],
+  ["prova", "Na prova, só pistas", "Nas provas eu dou só pistas, e os adultos ficam sabendo que eu ajudei."],
+  ["dia", "Uma coisa de cada vez", "Eu sei o que vem agora no seu dia e te lembro do próximo passo."],
+  ["coracao", "Curiosidades e sentimentos", "Pode me perguntar curiosidades e me contar como você está. Se for algo importante, eu aviso o Nycolas e a Graziela."],
+  ["memoria", "Eu lembro de você", "Eu guardo o que você me conta para te ajudar melhor. Os adultos também podem ver as nossas conversas."]
+];
+const ICO_PODER = {
+  conversa: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  pensar: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  prova: '<path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h4"/><circle cx="17" cy="17" r="3"/>',
+  dia: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  coracao: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+  memoria: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'
+};
+const LUMI_PERGUNTAS = [
+  ["apelido", "Como você gosta que eu te chame?", "Isa, Isabella…", ["Anotado! Vou te chamar assim.", "Gostei!"]],
+  ["gosta", "Do que você mais gosta de fazer quando não está estudando?", "desenhar, brincar com a Lua…", ["Que legal! Vou lembrar disso.", "Adorei saber!"]],
+  ["facil", "Qual matéria você acha mais fácil ou mais legal?", "Matemática, Inglês…", ["Boa! Lá você já brilha.", "Combinado!"]],
+  ["dificil", "E qual matéria é mais difícil para você?", "Português, Matemática…", ["Obrigado por contar. Nessa a gente vai junto, passo a passo.", "Pode deixar, eu te ajudo."]]
+];
+async function telaLumiOi() {
+  app.className = "lo-wrap";
+  const adulto = sess.papel === "adulto", nome = adulto ? "Isabella" : ((cache.aluna && cache.aluna.nome) || sess.nome || "Isabella").split(" ")[0];
+  app.innerHTML = `<div class="lo"><div class="lo-grade" aria-hidden="true"></div>
+    <div class="lo-topo"><span class="lo-marca">LUMI · COPILOTO DE ESTUDOS</span><div class="lo-pontos">${[0, 1, 2, 3, 4].map(k => `<i data-p="${k}"></i>`).join("")}</div><a class="lo-pular" href="#/hoje">${adulto ? "Sair do teste" : "Depois"}</a></div>
+    <div class="lo-cena" id="lo-cena"></div><div class="lo-corpo" id="lo-corpo"></div></div>`;
+  const L = criaLumi($("#lo-cena"), { semDeco: true }), corpo = $("#lo-corpo"), resp = {};
+  const M = medidorVoz(L);
+  let ouv = null, vivo = true;
+  const fora = () => !vivo || !document.body.contains(corpo);
+  window.addEventListener("hashchange", function sai() { vivo = false; L.calar(); if (ouv) ouv.cancelar(); M.parar(); window.removeEventListener("hashchange", sai); });
+  const ponto = k => app.querySelectorAll(".lo-pontos i").forEach((i, n) => { i.classList.toggle("on", n <= k); });
+  const diz = (txt, depois) => { if (!fora()) L.diz(esc(txt), () => { if (!fora()) depois && depois(); }); };
+  // ouve uma resposta curta: microfone ou teclado
+  function resposta(dica, fim) {
+    corpo.insertAdjacentHTML("beforeend", `<div class="lo-resp"><button type="button" class="lo-mic" aria-label="Falar">${ICO_MIC}<span>Falar</span></button><input class="lo-in" maxlength="120" placeholder="ou escreva: ${esc(dica)}"><button type="button" class="lo-ok">Pronto</button></div><p class="lo-ouvi" aria-live="polite"></p>`);
+    const inp = $(".lo-in", corpo), mic = $(".lo-mic", corpo), ouvi = $(".lo-ouvi", corpo);
+    const envia = () => { const t = inp.value.trim(); if (ouv) ouv.cancelar(); ouv = null; M.parar(); L.estado("oi"); fim(t); };
+    mic.onclick = () => {
+      if (ouv) { ouv.parar(); return; }
+      L.calar(); L.estado("ouvindo"); mic.classList.add("on"); ouvi.textContent = "Estou ouvindo…";
+      ouv = ouvinte({ silencio: 1500, max: 15000,
+        onParcial: t => { inp.value = t; M.pulso(); },
+        onFim: t => { ouv = null; M.parar(); mic.classList.remove("on"); L.estado("oi"); ouvi.textContent = t ? `Ouvi: “${t}”` : "Não ouvi nada. Tente de novo ou escreva."; if (t) { inp.value = t; setTimeout(envia, 700); } },
+        onErro: () => { ouv = null; M.parar(); mic.classList.remove("on"); L.estado("oi"); ouvi.textContent = "O microfone não ligou. Tudo bem: escreva aqui."; inp.focus(); }
+      });
+      if (ouv) M.iniciar();
+    };
+    $(".lo-ok", corpo).onclick = envia;
+    inp.onkeydown = e => { if (e.key === "Enter") envia(); };
+  }
+  // 0. ligar
+  function passoLigar() {
+    ponto(0); L.estado("pensando"); L.orbe.setVol(0);
+    const linhas = ["Iniciando o sistema Lumi…", "Ligando os circuitos de luz…", `Carregando o dia de ${nome}…`, "Tudo pronto."];
+    corpo.innerHTML = `<div class="lo-term" aria-live="polite"></div>`;
+    const term = $(".lo-term", corpo); let k = 0;
+    const linha = () => {
+      if (fora()) return;
+      if (k < linhas.length) { term.insertAdjacentHTML("beforeend", `<div><span>›</span> ${esc(linhas[k++])}</div>`); setTimeout(linha, 650); return; }
+      corpo.insertAdjacentHTML("beforeend", `<button type="button" class="lo-btn lo-acorda" id="lo-acorda">Acordar o Lumi</button>`);
+      $("#lo-acorda").onclick = () => { L.estado("feliz"); L.boing(); L.confete(); passoOi(); };
+    };
+    linha();
+  }
+  // 1. oi
+  function passoOi() {
+    ponto(1);
+    corpo.innerHTML = `<h1 class="lo-h">Oi, ${esc(nome)}!</h1><p class="lo-p">Eu sou o <b>Lumi</b>, o seu copiloto de estudos.</p>`;
+    diz(`Oi, ${nome}! Eu sou o Lumi. Sou o seu copiloto de estudos: um professor ajudante que fica aqui no app com você, o tempo todo. Quer ver o que eu sei fazer?`, () => {
+      L.estado("oi");
+      corpo.insertAdjacentHTML("beforeend", `<button type="button" class="lo-btn" id="lo-ver">Quero ver!</button>`);
+      $("#lo-ver").onclick = passoPoderes;
+    });
+  }
+  // 2. o que ele faz (um cartão por vez, enquanto ele fala)
+  function passoPoderes() {
+    ponto(2);
+    corpo.innerHTML = `<div class="lo-cards">${LUMI_PODERES.map(([k, t, d]) => `<div class="lo-card" data-k="${k}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO_PODER[k]}</svg><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join("")}</div>
+      <div class="lo-acoes"><button type="button" class="lo-btn ghost" id="lo-pula">Pular</button><button type="button" class="lo-btn" id="lo-ent" disabled>Entendi!</button></div>`;
+    const cards = corpo.querySelectorAll(".lo-card");
+    let k = 0;
+    const libera = () => { cards.forEach(c => c.classList.add("on")); $("#lo-ent").disabled = false; L.estado("oi"); };
+    const prox = () => {
+      if (fora()) return;
+      if (k >= cards.length) return libera();
+      cards.forEach(c => c.classList.remove("agora")); cards[k].classList.add("on", "agora");
+      L.estado(k === 2 ? "pensando" : "oi");
+      diz(LUMI_PODERES[k][2], () => { k++; setTimeout(prox, 250); });
+    };
+    prox();
+    $("#lo-pula").onclick = () => { k = cards.length; L.calar(); libera(); };
+    $("#lo-ent").onclick = passoMic;
+  }
+  // 3. teste do microfone
+  function passoMic() {
+    ponto(3);
+    corpo.innerHTML = `<h2 class="lo-h2">Vamos testar o microfone?</h2><p class="lo-p">Toque em <b>Falar</b> e diga: <b>“Oi, Lumi!”</b></p>`;
+    diz("Vamos testar se eu te escuto? Toque em Falar e diga: Oi, Lumi!", () => L.estado("oi"));
+    resposta("Oi, Lumi!", t => {
+      L.estado("feliz"); L.confete();
+      corpo.innerHTML = `<h2 class="lo-h2">${t ? "Te ouvi!" : "Tudo bem!"}</h2>`;
+      diz(t ? "Te ouvi direitinho! Agora eu quero te conhecer melhor. Posso fazer quatro perguntas rápidas?" : "Sem problema, você também pode escrever para mim. Agora eu quero te conhecer melhor. Posso fazer quatro perguntas rápidas?", () => passoPerguntas(0));
+    });
+  }
+  // 4. quatro perguntas (viram memória do Lumi)
+  function passoPerguntas(n) {
+    if (n >= LUMI_PERGUNTAS.length) return passoFim();
+    const [k, perg, dica, reacoes] = LUMI_PERGUNTAS[n];
+    L.estado("oi");
+    corpo.innerHTML = `<span class="lo-k">Pergunta ${n + 1} de ${LUMI_PERGUNTAS.length}</span><h2 class="lo-h2">${esc(perg)}</h2>`;
+    diz(perg);
+    resposta(dica, t => {
+      if (t) resp[k] = t;
+      L.estado("feliz");
+      corpo.innerHTML = `<h2 class="lo-h2">${esc(t ? reacoes[0] : "Tudo bem, outra hora você me conta.")}</h2>`;
+      diz(t ? reacoes[0] : "Tudo bem, outra hora você me conta.", () => passoPerguntas(n + 1));
+    });
+  }
+  // 5. fim: onde ele mora e salvar
+  async function passoFim() {
+    ponto(4); L.estado("feliz"); L.confete();
+    const chamar = resp.apelido || nome;
+    corpo.innerHTML = `<h2 class="lo-h2">Pronto, ${esc(chamar)}!</h2><div class="lo-onde"><div class="lo-mini-dock">${orbeHTML(true)}</div><p>Eu vou ficar aqui, nesta <b>bolinha de luz</b> no canto da tela. Toque nela para falar comigo.</p></div><p class="lo-p muted" id="lo-salva">Guardando…</p>`;
+    criaOrbe($(".lo-mini-dock", corpo));
+    let ok = true;
+    try { await chamaLumi({ acao: "apresentacao", respostas: resp }); } catch (e) { ok = false; }
+    if (fora()) return;
+    if (LD.estado) LD.estado.apresentacao = ok || LD.estado.apresentacao;
+    store.set("lumi-abrir-" + hoje(), true);
+    $("#lo-salva").textContent = adulto ? "Teste do adulto: nada foi gravado." : ok ? "" : "Não consegui guardar agora, mas tudo bem: a gente já se conhece!";
+    corpo.insertAdjacentHTML("beforeend", `<button type="button" class="lo-btn" id="lo-bora">Vamos começar!</button>`);
+    $("#lo-bora").onclick = () => { location.hash = "#/hoje"; };
+    diz(`Pronto, ${chamar}! Eu vou ficar nesta bolinha de luz no canto da tela. Sempre que quiser, toque nela e fale comigo. Vamos começar?`);
+  }
+  passoLigar();
+}
 
 async function telaMeEnsina(itemId) {
   app.className = "wrap";
@@ -2252,6 +2689,7 @@ async function telaProva(id) {
   const chave = "rasc-" + id;
   const st = Object.assign({ etapa: -1, resp: {}, inicio: null, pense: {}, primeira: {}, conf: {}, qi: 0, ck: {} }, store.get(chave, {}));
   const TREINO = !VALE_NOTA(p.tipo);
+  LUMI_PROVA = { titulo: p.titulo, materia: p.materia, valeNota: VALE_NOTA(p.tipo) };
   ["pense", "primeira", "conf", "ck"].forEach(k => { st[k] = st[k] || {}; });
   const qs = []; (p.blocos || []).forEach((b, bi) => (b.questoes || []).forEach(q => qs.push(Object.assign({ bloco: bi }, q))));
   let confirmar = false, enviando = false;
