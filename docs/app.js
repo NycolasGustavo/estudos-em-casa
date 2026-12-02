@@ -724,7 +724,7 @@ async function telaRevisar() {
   const qs = await api("errosHoje");
   const volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
   const h = (cache.aluna && cache.aluna.hoje) || hoje();
-  let i = 0, res = null, acertos = 0, valor = "", enviando = false;
+  let i = 0, res = null, acertos = 0, valor = "", enviando = false, t0 = Date.now();
   const desenha = () => {
     if (!qs.length) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Nada para revisar agora</h1><p>Os erros voltam no dia certo. Volte amanhã!</p><a class="btn" href="${volta}">Voltar para Hoje</a></div></div>`; return; }
     if (i >= qs.length) {
@@ -755,10 +755,10 @@ async function telaRevisar() {
       const inp = $("#rv-in"); if (inp) valor = inp.value;
       if (!String(valor).trim()) return toast("Responda primeiro.");
       enviando = true; desenha();
-      try { res = await api("responderErro", { id: qs[i].id, resposta: valor, var: qs[i].var || null }); if (res.certo) acertos++; } catch (e) { toast(e.message); }
+      try { res = await api("responderErro", { id: qs[i].id, resposta: valor, var: qs[i].var || null, segundos: Math.round((Date.now() - t0) / 1000) }); if (res.certo) acertos++; } catch (e) { toast(e.message); }
       enviando = false; desenha(); return;
     }
-    if (b.id === "rv-prox") { i++; res = null; valor = ""; desenha(); window.scrollTo({ top: 0 }); }
+    if (b.id === "rv-prox") { i++; res = null; valor = ""; t0 = Date.now(); desenha(); window.scrollTo({ top: 0 }); }
   };
   desenha();
 }
@@ -1949,12 +1949,12 @@ function ouvinte({ onParcial, onFim, onErro, silencio = 1800, max = 40000, esper
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { onErro && onErro("sem"); return null; }
   const rec = new SR(); rec.lang = "pt-BR"; rec.continuous = true; rec.interimResults = true;
-  let final = "", parcial = "", tSil = 0, tMax = 0, acabou = false;
+  let final = "", parcial = "", tSil = 0, tMax = 0, acabou = false; const vistos = {};
   const texto = () => (final + " " + parcial).replace(/\s+/g, " ").trim();
   const fim = () => { if (acabou) return; acabou = true; clearTimeout(tSil); clearTimeout(tMax); try { rec.stop(); } catch (e) { } onFim && onFim(texto()); };
   rec.onresult = ev => {
     parcial = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) final += " " + x[0].transcript; else parcial += x[0].transcript; }
+    for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i], tr = x[0].transcript.trim(); if (x.isFinal) { if (vistos[i] === tr || final.trim().endsWith(tr)) continue; vistos[i] = tr; final += " " + tr; } else parcial += x[0].transcript; }
     onParcial && onParcial(texto());
     clearTimeout(tSil); tSil = setTimeout(fim, silencio);
   };
@@ -1987,10 +1987,29 @@ function agoraTexto(d) {
     return !p ? "tudo feito por hoje" : p.estudo ? "hora dos estudos do plano de hoje" : `${p.r.titulo} (${p.r.hora})`;
   } catch (e) { return ""; }
 }
+// a questão em que ela está mexendo (ou a mais perto do meio da tela): só ela vai para o Lumi, não a prova inteira
+document.addEventListener("focusin", e => { const q = e.target.closest && e.target.closest('.q[id^="q-"]'); if (q) LD.qFoco = q.id; });
+document.addEventListener("pointerdown", e => { const q = e.target.closest && e.target.closest('.q[id^="q-"]'); if (q) LD.qFoco = q.id; }, { passive: true });
+function questaoEmFoco() {
+  const qs = [...document.querySelectorAll('#app .q[id^="q-"]')];
+  if (!qs.length) return null;
+  let q = LD.qFoco && document.getElementById(LD.qFoco);
+  if (!q || !qs.includes(q)) {
+    const meio = window.innerHeight / 2;
+    q = qs.map(el => { const r = el.getBoundingClientRect(); return { el, d: r.bottom < 0 || r.top > window.innerHeight ? 1e9 : Math.abs((r.top + r.bottom) / 2 - meio) }; }).sort((a, b) => a.d - b.d)[0].el;
+  }
+  const num = (q.querySelector(".num") || {}).textContent || "";
+  const enun = textoVisivel(q.querySelector(".q-h")) || textoVisivel(q);
+  const marcada = q.querySelector("input[type=radio]:checked"), campo = q.querySelector("input:not([type=radio]), textarea");
+  const resposta = marcada ? (marcada.closest(".opt") || {}).innerText || marcada.value : campo ? campo.value : "";
+  const leitura = q.closest(".leitura"), texto = leitura ? textoVisivel(leitura.querySelector(".leitura-texto")) : "";
+  const opcoes = [...q.querySelectorAll(".opt")].map(o => o.innerText.replace(/\s+/g, " ").trim()).join(" | ");
+  return { id: q.id.slice(2), numero: num.trim(), enunciado: enun.slice(0, 700), opcoes: opcoes.slice(0, 400), resposta: String(resposta).trim().slice(0, 120), apoio: texto.slice(0, 900) };
+}
 // o que o Lumi fica sabendo da tela atual: só o que já está na tela dela
 function lumiTela() {
   const r = rota(), d = cache.aluna;
-  if (r[0] === "prova") { const P = LUMI_PROVA || {}; return { nome: "atividade", modo: P.valeNota ? "prova" : "estudo", titulo: P.titulo, materia: P.materia, texto: textoVisivel($(".qcol") || $("#app")) }; }
+  if (r[0] === "prova") { const P = LUMI_PROVA || {}, q = questaoEmFoco(); return { nome: "atividade", modo: P.valeNota ? "prova" : "estudo", atividade: P.id, titulo: P.titulo, materia: P.materia, questao: q, texto: q ? "" : textoVisivel($(".qcol") || $("#app")).slice(0, 900) }; }
   if (r[0] === "revisar") return { nome: "caderno de erros (revisão)", modo: "estudo", texto: textoVisivel($("#app")) };
   if (r[0] === "resultado") return { nome: "resultado de uma atividade", texto: textoVisivel($("#app")) };
   if (r[0] === "video") return { nome: "vídeo de aula", modo: "estudo", titulo: ($("#app h1") || $("#app h2") || {}).textContent || "" };
@@ -2065,6 +2084,11 @@ function lumiOuvir() {
 }
 async function lumiEnviar(fala, { voz = false, gatilho = "" } = {}) {
   if (!LD.el || LD.ocupado) return;
+  const norm = String(fala || "").toLowerCase().replace(/[^a-z0-9à-ú]+/g, " ").trim();
+  if (norm && LD.ultFala && LD.ultFala.t === norm && Date.now() - LD.ultFala.em < 15000) return; // a mesma fala duas vezes seguidas
+  if (!gatilho && Date.now() - (LD.ultEnvio || 0) < 4000) return; // no máximo uma fala a cada 4 segundos
+  if (norm) LD.ultFala = { t: norm, em: Date.now() };
+  LD.ultEnvio = Date.now();
   LD.ocupado = true;
   if (fala) lumiMsg("ela", fala);
   lumiEstado("pensando", "Pensando…");
@@ -2077,6 +2101,7 @@ async function lumiEnviar(fala, { voz = false, gatilho = "" } = {}) {
     return;
   }
   LD.ocupado = false;
+  if (r.ignorada || !r.fala) { lumiEstado("oi", "Seu copiloto de estudos"); return; } // fala repetida: o servidor ignorou
   const a = r.acao || {}, alvo = a.tipo === "abrir" ? lumiDestino(a.destino) : "";
   lumiMsg("lumi", r.fala, alvo ? `<button type="button" class="ld-ir" data-ir="${esc(alvo)}">Abrir</button>` : "");
   if (r.teste && (r.alerta || (r.lembrou || []).length)) lumiMsg("app", `Teste do adulto (nada foi gravado).${r.alerta ? ` Alerta ${r.alerta.gravidade}: ${r.alerta.motivo}` : ""}${(r.lembrou || []).length ? ` Lembraria: ${r.lembrou.map(m => m.fato).join("; ")}` : ""}`);
@@ -2689,7 +2714,7 @@ async function telaProva(id) {
   const chave = "rasc-" + id;
   const st = Object.assign({ etapa: -1, resp: {}, inicio: null, pense: {}, primeira: {}, conf: {}, qi: 0, ck: {} }, store.get(chave, {}));
   const TREINO = !VALE_NOTA(p.tipo);
-  LUMI_PROVA = { titulo: p.titulo, materia: p.materia, valeNota: VALE_NOTA(p.tipo) };
+  LUMI_PROVA = { id, titulo: p.titulo, materia: p.materia, valeNota: VALE_NOTA(p.tipo) };
   ["pense", "primeira", "conf", "ck"].forEach(k => { st[k] = st[k] || {}; });
   const qs = []; (p.blocos || []).forEach((b, bi) => (b.questoes || []).forEach(q => qs.push(Object.assign({ bloco: bi }, q))));
   let confirmar = false, enviando = false;
@@ -2751,6 +2776,7 @@ async function telaProva(id) {
         : `<div class="nav"><button class="ghost" id="voltar">Voltar</button><button id="entregar">Entregar</button></div>`}</div>`;
     }
     app.innerHTML = html;
+    app.querySelectorAll('.q[id^="q-"]').forEach(el => { const id = el.id.slice(2); st.vis = st.vis || {}; if (!st.vis[id]) st.vis[id] = Date.now(); });
     trava(false);
   }
   // trava contra chute: cada parte só libera o "Próximo" depois de um tempo mínimo de leitura
@@ -2780,7 +2806,7 @@ async function telaProva(id) {
     if (t.dataset && t.dataset.adulto) { st.adulto = t.checked; salvar(); return; }
     if (t.dataset && t.dataset.ck) { st.ck[t.dataset.ck] = t.checked; salvar(); const sb = $("#sim"); if (sb && !enviando) sb.disabled = CHECK_ENTREGA.some(([k]) => !st.ck[k]); return; }
     if (!t.dataset || !t.dataset.q) return;
-    st.resp[t.dataset.q] = t.value; salvar();
+    st.resp[t.dataset.q] = t.value; st.r1 = st.r1 || {}; if (!st.r1[t.dataset.q]) st.r1[t.dataset.q] = Date.now(); salvar();
     if (t.type === "radio") t.closest(".opts").querySelectorAll(".opt").forEach(o => o.classList.toggle("sel", o.contains(t)));
     atualizaBarra();
   };
@@ -2845,7 +2871,7 @@ async function telaProva(id) {
       try {
         const rac = {};
         qs.forEach(q => { const ps = st.pense[q.id], c = st.conf[q.id]; if (!ps && !c) return;
-          rac[q.id] = Object.assign({}, ps ? { pense: (ps.escolhas || [])[0] || ps.escolha, escolhas: ps.escolhas || [], ok1: ps.ok1, conta: ps.conta || "" } : {}, c ? { conferiu: c.n, respostas: c.respostas || [], final: st.resp[q.id], seg: (c.ts || []).slice(1).map((t, i) => Math.round((t - c.ts[i]) / 1000)) } : {}); });
+          rac[q.id] = Object.assign({}, ps ? { pense: (ps.escolhas || [])[0] || ps.escolha, escolhas: ps.escolhas || [], ok1: ps.ok1, conta: ps.conta || "" } : {}, c ? { conferiu: c.n, respostas: c.respostas || [], final: st.resp[q.id], seg: (c.ts || []).slice(1).map((t, i) => Math.round((t - c.ts[i]) / 1000)) } : {}, (st.vis || {})[q.id] && (st.r1 || {})[q.id] ? { ate1: Math.max(0, Math.round((st.r1[q.id] - st.vis[q.id]) / 1000)) } : {}); });
         const envio = Object.assign({}, st.resp, st.primeira, { __raciocinio: rac, __adulto: !!st.adulto, __checklist: CHECK_ENTREGA.every(([k]) => st.ck[k]) });
         const r = await api("entregar", { id, respostas: envio, inicio: st.inicio });
         store.del(chave); cache.ultimo = r;
