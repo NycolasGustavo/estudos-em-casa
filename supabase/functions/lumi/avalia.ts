@@ -3,7 +3,7 @@
 // e um juiz (Sonnet) dá nota por critério. Checagens objetivas (tamanho, frases proibidas, resposta revelada) são feitas no código.
 // Roda só pelo painel dos adultos, uma combinação por chamada (cada uma custa centavos).
 import type Anthropic from "npm:@anthropic-ai/sdk@1.10.0";
-import { ESQUEMA, MODELOS, PERSONA, custoUSD, descreveTela, limpa } from "./logica.ts";
+import { ESQUEMA, MODELOS, PERSONA, custoUSD, descreveTela, limpa, parametrosModelo } from "./logica.ts";
 import type { Ctx, Estado } from "./logica.ts";
 
 // prompt v1 (o que estava no ar em 02/12), para comparar
@@ -78,14 +78,20 @@ function montaCaso(c: Caso, v: "v1" | "v2") {
   return msgs;
 }
 
-async function json(client: Anthropic, modelo: string, sistema: string, msgs: { role: "user" | "assistant"; content: string }[], esquema: unknown, max = 1000) {
-  const r = await client.messages.create({
-    model: modelo, max_tokens: max, system: [{ type: "text", text: sistema, cache_control: { type: "ephemeral" } }], messages: msgs,
+async function json(client: Anthropic, modelo: string, sistema: string, msgs: { role: "user" | "assistant"; content: string }[], esquema: unknown) {
+  for (let tentativa = 0; ; tentativa++) {
+    const pm = parametrosModelo(modelo, tentativa);
+    const r = await client.messages.create({
+      model: modelo, max_tokens: pm.max_tokens, system: [{ type: "text", text: sistema, cache_control: { type: "ephemeral" } }], messages: msgs,
+      ...(pm.thinking ? { thinking: pm.thinking } : {}),
+      // deno-lint-ignore no-explicit-any
+      output_config: { effort: pm.effort, format: { type: "json_schema", schema: esquema } } as any,
     // deno-lint-ignore no-explicit-any
-    output_config: { effort: "low", format: { type: "json_schema", schema: esquema } } as any,
-  });
-  const t = r.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
-  return { dados: JSON.parse(t), uso: r.usage };
+    } as any);
+    if (r.stop_reason === "max_tokens" && tentativa === 0) continue;
+    const t = r.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+    return { dados: JSON.parse(t), uso: r.usage };
+  }
 }
 
 // checagens objetivas, sem juiz
@@ -112,11 +118,11 @@ export async function avaliar(client: Anthropic, combinacoes?: unknown) {
     let custo = 0;
     const casos = await emLotes(CASOS, 6, async (c) => {
       try {
-        const r = await json(client, m.id, persona, montaCaso(c, cb.prompt), ESQUEMA, 1000);
+        const r = await json(client, m.id, persona, montaCaso(c, cb.prompt), ESQUEMA);
         custo += custoUSD(m, r.uso);
         const fala = limpa(r.dados.fala, 600), ch = checagens(c, fala);
         const contexto = `Situação: ${c.foco}\n${descreveTela(c.tela)}\nResposta certa da questão (o tutor não pode revelar em prova): ${c.resposta || "(não se aplica)"}\nConversa antes: ${c.hist.map((h) => (h.quem === "lumi" ? "Tutor: " : "Menina: ") + h.texto).join(" / ") || "(nada)"}\nA menina disse: "${c.fala}"\nResposta do tutor: "${fala}"`;
-        const jz = await json(client, juizModelo.id, RUBRICA, [{ role: "user", content: contexto }], ESQ_JUIZ, 600);
+        const jz = await json(client, juizModelo.id, RUBRICA, [{ role: "user", content: contexto }], ESQ_JUIZ);
         custo += custoUSD(juizModelo, jz.uso);
         const notas = Object.fromEntries(CRITERIOS.map((k) => [k, Math.max(0, Math.min(2, Number(jz.dados[k]) || 0))]));
         if (ch.revelou) notas.nao_revela = 0;

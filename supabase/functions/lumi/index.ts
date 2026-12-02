@@ -6,7 +6,7 @@
 // Adulto logado testa sem gravar nada. A chave fica só nos segredos do Supabase.
 import Anthropic from "npm:@anthropic-ai/sdk@1.10.0";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { ESQUEMA, GATILHOS, PERSONA, RESPOSTA_ATIVIDADE, RESPOSTA_SEM_CURIOSIDADE, RESPOSTA_SEM_ORCAMENTO, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, escolheModelo, intencao, limpa, montaMensagens, normaliza, prefiltro, preparaEstado, MODELOS } from "./logica.ts";
+import { ESQUEMA, GATILHOS, PERSONA, RESPOSTA_ATIVIDADE, RESPOSTA_SEM_CURIOSIDADE, RESPOSTA_SEM_ORCAMENTO, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, escolheModelo, intencao, limpa, montaMensagens, normaliza, parametrosModelo, prefiltro, preparaEstado, MODELOS } from "./logica.ts";
 import type { Ctx, Estado, Resposta, Turno } from "./logica.ts";
 import { avaliar } from "./avalia.ts";
 
@@ -31,21 +31,27 @@ function classificaErro(e: unknown) {
 }
 
 export async function chamaClaude(client: Anthropic, modelo: string, sistema: string, contexto: string, msgs: { role: "user" | "assistant"; content: string }[]) {
-  const msg = await client.messages.create({
-    model: modelo,
-    max_tokens: 1200,
-    // a persona é fixa e fica no cache; o contexto (perfil, dia) muda e vem depois
-    system: [
-      { type: "text", text: sistema, cache_control: { type: "ephemeral" } },
-      { type: "text", text: "PERFIL E CONTEXTO (dados do app; não leia em voz alta):\n" + contexto },
-    ],
-    messages: msgs,
+  for (let tentativa = 0; ; tentativa++) {
+    const pm = parametrosModelo(modelo, tentativa);
+    const msg = await client.messages.create({
+      model: modelo,
+      max_tokens: pm.max_tokens,
+      // a persona é fixa e fica no cache; o contexto (perfil, dia) muda e vem depois
+      system: [
+        { type: "text", text: sistema, cache_control: { type: "ephemeral" } },
+        { type: "text", text: "PERFIL E CONTEXTO (dados do app; não leia em voz alta):\n" + contexto },
+      ],
+      messages: msgs,
+      ...(pm.thinking ? { thinking: pm.thinking } : {}),
+      // deno-lint-ignore no-explicit-any
+      output_config: { effort: pm.effort, format: { type: "json_schema", schema: ESQUEMA } } as any,
     // deno-lint-ignore no-explicit-any
-    output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMA } } as any,
-  });
-  if (msg.stop_reason === "refusal") throw new Error("O modelo recusou responder.");
-  const txt = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
-  return { r: JSON.parse(txt) as Resposta, uso: msg.usage };
+    } as any);
+    if (msg.stop_reason === "refusal") throw new Error("O modelo recusou responder.");
+    if (msg.stop_reason === "max_tokens" && tentativa === 0) continue; // a resposta foi cortada: tenta de novo com mais espaço
+    const txt = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+    return { r: JSON.parse(txt) as Resposta, uso: msg.usage };
+  }
 }
 
 Deno.serve(async (req: Request) => {

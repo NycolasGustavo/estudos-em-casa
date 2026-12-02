@@ -2,7 +2,7 @@
 // Rodar: node --experimental-strip-types --test teste/lumi-logica.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESQUEMA, PERSONA, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, descreveTela, escolheModelo, intencao, montaMensagens, normaliza, prefiltro, preparaEstado, MODELOS } from "../supabase/functions/lumi/logica.ts";
+import { ESQUEMA, PERSONA, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, descreveTela, escolheModelo, intencao, montaMensagens, normaliza, prefiltro, preparaEstado, parametrosModelo, MODELOS } from "../supabase/functions/lumi/logica.ts";
 import { CASOS, checagens } from "../supabase/functions/lumi/avalia.ts";
 
 const agora = Date.parse("2026-12-03T14:00:00Z");
@@ -111,4 +111,11 @@ test("avaliação: casos válidos e checagem objetiva de resposta revelada", () 
   assert.equal(checagens(c, "A caixa é 8, viu?").revelou, true);
   assert.equal(checagens(c, "Tire o 4 do 60. Quanto fica?").revelou, false);
   assert.equal(checagens(c, "Olha: 18 menos 4").revelou, false, "8 dentro de 18 não conta");
+});
+
+test("parâmetros por modelo: Haiku sem raciocínio, Sonnet adaptativo, folga de saída e o dobro na segunda tentativa", () => {
+  assert.deepEqual(parametrosModelo("claude-haiku-5-5").thinking, { type: "disabled" });
+  assert.equal(parametrosModelo("claude-sonnet-5-5").thinking, null);
+  assert.ok(parametrosModelo("claude-haiku-5-5").max_tokens >= 3000);
+  assert.equal(parametrosModelo("claude-haiku-5-5", 1).max_tokens, 2 * parametrosModelo("claude-haiku-5-5").max_tokens);
 });
