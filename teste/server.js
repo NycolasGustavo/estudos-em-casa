@@ -26,10 +26,21 @@ vm.runInContext(`DOCS.avaliacoes['a1']={data:'2026-10-07',materia:'Português',t
 if(process.env.HOJE) vm.runInContext(`hoje_=function(){return '${process.env.HOJE}'}`,ctx);
 {const pj=path.join(__dirname,'../conteudo/saida/plano.json'); if(fs.existsSync(pj)) JSON.parse(fs.readFileSync(pj,'utf8')).forEach(d=>{ctx.__d=d; vm.runInContext('DOCS.plano[__d.id]=__d.data',ctx);});}
 sheets.Diario.appendRow(['2026-10-14','verde',true,true,true,true,0,0,'']);
+const lumiMock={apresentou:process.env.LUMI_APRESENTOU==='1',chamadas:[],respostas:null};
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 http.createServer((req,res)=>{
  if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'});res.end();return;}
  if(req.url==='/rest/v1/rpc/api'&&req.method==='POST'){let b='';req.on('data',c=>b+=c);req.on('end',()=>{let out;try{const j=JSON.parse(b);out=ctx.doPost({postData:{contents:JSON.stringify(Object.assign({acao:j.acao},j.dados||{}))}}).s;}catch(e){out=JSON.stringify({ok:false,erro:String(e)});}res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});res.end(out);});return;}
+ // imita a função lumi (Edge Function): estado, apresentação e respostas fixas para a conversa
+ if(req.url==='/functions/v1/lumi'&&req.method==='POST'){let b='';req.on('data',c=>b+=c);req.on('end',()=>{const j=JSON.parse(b||'{}');let out;
+  if(j.acao==='estado') out={ok:true,chave:true,config:{ligado:true,proativo:true,eiLumi:false,silencioDe:'23:59',silencioAte:'00:00'},apresentacao:lumiMock.apresentou,conversaHoje:[]};
+  else if(j.acao==='apresentacao'){lumiMock.apresentou=true;lumiMock.respostas=j.respostas;out={ok:true};}
+  else if(j.acao==='conversar'){lumiMock.chamadas.push({fala:j.fala,gatilho:j.gatilho||null,tela:j.tela});
+   const prova=j.tela&&j.tela.modo==='prova';
+   out={ok:true,fala:j.gatilho?'Oi! Vamos começar o dia?':prova?'Vamos pensar juntas: o que a pergunta está pedindo?':/agora/i.test(j.fala||'')?'Agora é hora de revisar os erros. Quer abrir?':'Que pergunta legal! O que você acha?',estado:prova?'pensando':'oi',acao:/agora/i.test(j.fala||'')&&!prova?{tipo:'abrir',destino:'revisar'}:{tipo:'nenhuma',destino:''}};}
+  else out={ok:false,erro:'Ação desconhecida.'};
+  res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});res.end(JSON.stringify(out));});return;}
+ if(req.url==='/__lumi'){res.end(JSON.stringify(lumiMock));return;}
  if(req.url==='/__dump'){res.end(JSON.stringify({Tentativas:sheets.Tentativas.rows,Respostas:sheets.Respostas.rows.length,mails:mails.length}));return;}
  let f=req.url.split('?')[0]; if(f==='/')f='/index.html';
  if(f==='/config.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end('window.ESTUDOS={url:"http://localhost:8787",chave:"teste"};');return;}
