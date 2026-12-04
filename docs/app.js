@@ -781,7 +781,7 @@ function rotinaDoDia(d, dia) {
   const ms = (d.rotina && d.rotina.itens) || [], ds = diaSem(dia);
   if (d.rotina && d.rotina.inicio && dia < d.rotina.inicio) return [];
   return ms.filter(m => !(m.escola && ehFeriado(dia))).filter(m => m.datas ? m.datas.includes(dia) : (m.dias || [0, 1, 2, 3, 4, 5, 6]).includes(ds)).sort((a, b) => (a.hora || "").localeCompare(b.hora || ""))
-    .map(m => { const fi = (d.feitosInfo || {})[`${dia}-r-${m.id}`], ii = (d.feitosInfo || {})[`${dia}-ri-${m.id}`]; return Object.assign({}, m, { _dia: dia, _feito: !!fi, _fim: fi && fi.em, _ini: ii && ii.em }); });
+    .map(m => { const fi = (d.feitosInfo || {})[`${dia}-r-${m.id}`], ii = (d.feitosInfo || {})[`${dia}-ri-${m.id}`]; const ec = d.rotina && d.rotina.estrelasCasa; return Object.assign({}, m, { _dia: dia, _feito: !!fi, _fim: fi && fi.em, _ini: ii && ii.em }, ec && m.estrelas && dia >= ec.desde ? { estrelas: ec.valor } : {}); });
 }
 const minDe = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000));
 function estudoFeito(d, h) {
@@ -1242,7 +1242,7 @@ function abaBanco(d) {
   const nt = (b.notas || []).map(n => `<div class="row between"><span>${esc(n.materia)} · ${esc(n.tipo)}${n.nota == null || n.nota === "" ? "" : ` · ${fmtN(n.nota)}`}</span><span class="small">${n.estado === "pendente" ? "Esperando um adulto conferir" : n.estado === "validada" ? "Validada" : "Não validada"}</span></div>`).join("");
   const ext = (b.extrato || []).slice(0, 15).map(x => `<div class="row between small"><span>${dataBR(x.dia)} · ${AREA_B[x.area] || x.area} · ${esc(x.titulo || "")}</span><b>+${x.qtd}${x.estado === "pendente" ? " (a confirmar)" : ""}</b></div>`).join("");
   return `<section class="panel stack estrelas-c"><div class="row between"><h3 style="margin:0">Você tem</h3><b class="est-n" style="font-size:36px">⭐ ${b.saldo}</b></div>
-    <span class="muted small">Estrelas vêm das atividades de estudo com nota 9 ou 10 e das notas da escola. Quanto mais difícil, mais estrelas. Cada tarefa de casa feita vale 1 estrela (até 3 por dia), depois que um adulto confere. Passar em cada parte da prova final de casa vale 20 estrelas e passar de ano vale 40.</span></section>
+    <span class="muted small">Estrelas vêm das atividades de estudo com nota 9 ou 10 e das notas da escola. Quanto mais difícil, mais estrelas. Cada tarefa de casa feita vale estrelas depois que um adulto confere: 1 (até 3 por dia) e, a partir de 07/12, 3 por tarefa (até 15 por dia). Cada prova final de casa com nota 8 ou mais vale 100 estrelas e passar de ano vale 350.</span></section>
   ${(b.metas || []).slice().sort((x, y) => String(x.ini).localeCompare(String(y.ini))).map(m => `<section class="panel stack"><h3 style="margin:0">${esc(m.nome)}</h3><div class="bar" style="height:12px"><i style="width:${Math.min(100, m.ganhas / m.x * 100)}%;background:#E0A93B"></i></div><span class="small">${m.ganhas} de ${m.x} estrelas ganhas (de ${dataBR(m.ini)} a ${dataBR(m.fim)}).</span></section>`).join("")}
   ${niveis.map(n => `<h3>${esc(n)}</h3><div class="vit-grid">${b.vitrine.filter(v => v.nivel === n).map(cardV).join("")}</div>`).join("")}
   ${meus ? `<section class="panel stack"><h3 style="margin:0">Meus pedidos</h3>${meus}</section>` : ""}
