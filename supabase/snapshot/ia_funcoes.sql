@@ -75,3 +75,6 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'nota', v_media, 'completo', (select count(*) from jsonb_object_keys(v_resp)) >= v_total);
 end $function$;
+
+-- 08/12/2026: ia_contexto_meensina ganhou 'ferias', 'tipo' das perguntas, 'coracao_recente' e 'memoria_sentimentos';
+-- nova ia_gravar_coracao; ia_contexto_lumi ganhou 'coracao'. Definições em supabase/migrations/20261208_coracao.sql.
