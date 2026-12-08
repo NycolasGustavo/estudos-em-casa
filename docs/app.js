@@ -69,6 +69,8 @@ async function render() {
     if (r[0] === "lumi-oi") return await telaLumiOi();
     if (r[0] === "pare") return await telaPare(decodeURIComponent(r[1] || ""));
     if (r[0] === "revisar") return await telaRevisar();
+    if (r[0] === "ilhas") return await telaIlhas();
+    if (r[0] === "bau") return await telaBau(decodeURIComponent(r[1] || ""));
     if (r[0] === "video") { pararFala(); return await telaVideo(decodeURIComponent(r[1] || "")); }
     if (r[0] === "adulto" && adulto) {
       if (r[1] === "tentativa") return await telaTentativaAdulto(decodeURIComponent(r[2]));
@@ -326,7 +328,8 @@ function acaoItem(d, it) {
     return `<a class="btn" href="#/prova/${encodeURIComponent(it.provaId)}">${store.get("rasc-" + it.provaId) ? "Continuar" : "Começar"}</a>`;
   }
   if (it.acao === "tabuada") return `<a class="btn" href="#/tabuada/${encodeURIComponent(it.id)}">Jogar</a>`;
-  if (it.acao === "erros") return `<a class="btn" href="#/revisar">Revisar</a>`;
+  if (it.acao === "erros") return `<a class="btn" href="#/revisar${it.revanche ? "?revanche=1" : ""}">${it.revanche ? "Lutar" : "Revisar"}</a>`;
+  if (it.acao === "bau") { const dia = it.id.slice(0, 10); return bauPronto(d, dia) ? `<a class="btn" href="#/bau/${dia}">Abrir o baú</a>` : `<span class="trava">${ico("cadeado", 18)} Termine as fases</span>`; }
   if (it.acao === "video" && it.yt) return `<a class="btn" href="${urlVideo(it.yt, it.id)}">${ico("aprender", 18)} Assistir</a>`;
   if (it.acao === "gravar" || it.acao === "ler") return `<a class="btn" href="${urlLer(it)}">Ler</a>`;
   if (it.acao === "livro") return `<button class="ghost" data-feito="${esc(it.id)}">Li hoje</button>`;
@@ -340,7 +343,7 @@ function acaoItem(d, it) {
   if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap"><a class="btn" href="#/meensina/${encodeURIComponent(it.id)}">${ico("som", 18)} ${sess.papel === "adulto" ? "Testar" : "Explicar"}</a>${sess.papel !== "adulto" ? `<a class="muted small" href="#/ensina?item=${encodeURIComponent(it.id)}">ou gravar vídeo</a>` : ""}</span>`;
   return `<button class="ghost" data-feito="${esc(it.id)}">Marcar feito</button>`;
 }
-const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · explique em voz alta", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#2F55C9"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"] };
+const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · explique em voz alta", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#2F55C9"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"], fase1: ["Fase 1 · Matemática", "#2F55C9"], fase2: ["Fase 2 · Português ou Inglês", "#0E7C86"], revanche: ["Fase 3 · Revanche", "#C2413A"], bau: ["Baú do dia", "#B8860B"], chefao: ["Chefão da ilha", "#7A4FD6"] };
 function linhaItem(d, dia, it, i, ativo, depoisPausa) {
   const st = estadoItem(d, dia, it);
   const m = MOMENTO[it.momento] || ["Atividade", "#5E6483"];
@@ -362,20 +365,43 @@ function dataFeito(d, it) {
   const f = (d.feitosInfo || {})[it.id]; return f ? f.data : null;
 }
 // itens da tarde (não contam para a ofensiva nem para a tigela da manhã)
-const foraManha = it => it.acao === "meensina" || it.acao === "conversa";
+const foraManha = it => it.acao === "meensina" || it.acao === "conversa" || it.acao === "bau";
+/* ---------- Modo Férias (09/12/2026 a 29/01/2027): ilhas, fases, Revanche, baú e ofensiva congelada ----------
+   Configuração em docs col "ferias" (d.ferias): {inicio, fim, semConversa, pausas[{de, ate}], ilhas[{id, nome, emoji, de, ate, habilidades[], chefaoProvaId}], missoes[]} */
+const feriasCfg = d => (d && d.ferias) || null;
+const emFerias = (d, dia) => { const f = feriasCfg(d); return !!(f && dia >= f.inicio && dia <= f.fim); };
+const pausaDe = (d, dia) => { const f = feriasCfg(d); return f ? (f.pausas || []).find(p => dia >= p.de && dia <= p.ate) || null : null; };
+const ilhaDe = (d, dia) => { const f = feriasCfg(d); return f ? (f.ilhas || []).find(i => dia >= i.de && dia <= i.ate) || null : null; };
+// Revanche: habilidades da ilha atual e das anteriores (null = todas)
+function habsRevanche(d, dia) {
+  const f = feriasCfg(d); if (!f || !emFerias(d, dia)) return null;
+  const ils = (f.ilhas || []).filter(i => i.de <= dia);
+  if (!ils.length || ils.some(i => (i.habilidades || []).includes("*"))) return null;
+  return [...new Set(ils.flatMap(i => i.habilidades || []))];
+}
+// baú: abre quando todos os itens do plano (menos os da tarde) estão feitos
+function bauPronto(d, dia) {
+  const p = d.plano.find(x => x._id === dia); if (!p || !(p.itens || []).length) return false;
+  return p.itens.filter(it => !foraManha(it)).every(it => itemFeito(d, p, it) || descartado(d, it));
+}
 const ABRE_CONVERSA = 17;
 function itensDoDia(d, dia) {
   const p = d.plano.find(x => x._id === dia); const its = p && p.itens ? p.itens.slice() : [];
   const h = d.hoje || hoje();
   // conversa da escola: todo dia de aula (seg a sex) com plano, abre às 17h
   const ds = diaSem(dia);
-  if (its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa")) {
+  const fer = emFerias(d, dia) && its.length;
+  if (its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa") && !(fer && feriasCfg(d).semConversa)) {
     const conv = { id: dia + "-conversa", acao: "conversa", momento: "conversa", minutos: 7, titulo: "Como foi a escola hoje?", descricao: "Conte para a mini Isabella o que você aprendeu na aula. Pense antes de falar e responda em 2 ou 3 frases. Abre às 17h." };
     const im = its.findIndex(it => it.acao === "meensina");
     if (im >= 0) its.splice(im, 0, conv); else its.push(conv);
   }
-  if (dia === h && its.length && ((d.erros && d.erros.devidos > 0) || d.feitos.includes(h + "-erros")))
-    its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
+  const tarde = () => { const i = its.findIndex(foraManha); return i < 0 ? its.length : i; };
+  if (dia === h && its.length && ((d.erros && d.erros.devidos > 0) || d.feitos.includes(h + "-erros"))) {
+    if (fer) its.splice(tarde(), 0, { id: h + "-erros", momento: "revanche", titulo: "Revanche", descricao: "Os erros desta ilha voltaram. Vença até 5 deles!", minutos: 5, acao: "erros", revanche: true });
+    else its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
+  }
+  if (fer && !its.some(it => it.acao === "bau")) its.splice(tarde(), 0, { id: dia + "-bau", momento: "bau", titulo: "Abrir o baú do dia", descricao: "Termine as fases e o baú abre com uma surpresa.", minutos: 2, acao: "bau" });
   return its;
 }
 const descartado = (d, it) => { const a = (d.feitosInfo || {})["adiado-" + it.id]; return !!(a && a.acao === "descartar"); };
@@ -384,7 +410,7 @@ function avaliacaoDe(d, dia) { return (d.diario || []).find(x => x.data === dia)
 function statusDia(d, dia) {
   const h = d.hoje || hoje(), its = itensDoDia(d, dia).filter(it => !descartado(d, it) && !foraManha(it));
   const av = avaliacaoDe(d, dia);
-  if (!its.length || (av && av.folga)) return "neutro";
+  if (!its.length || (av && av.folga) || pausaDe(d, dia)) return "neutro"; // pausa das férias: a chama fica congelada
   const ok = its.every(it => { const f = dataFeito(d, it); return f && f <= dia; });
   if (ok) return "ok";
   if (dia === h) return "pendente";
@@ -721,7 +747,9 @@ const regraDe = h => { const r = REGRAS.find(([re]) => re.test(h || "")); return
 async function telaRevisar() {
   app.className = "wrap";
   carregando("Buscando seus erros…");
-  const qs = await api("errosHoje");
+  const ehRevanche = new URLSearchParams(location.hash.split("?")[1] || "").get("revanche") === "1";
+  const habsRv = ehRevanche && cache.aluna ? habsRevanche(cache.aluna, cache.aluna.hoje || hoje()) : null;
+  const qs = await api("errosHoje", ehRevanche ? { habilidades: habsRv || [], limite: 5 } : {});
   const volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
   const h = (cache.aluna && cache.aluna.hoje) || hoje();
   let i = 0, res = null, acertos = 0, valor = "", enviando = false, t0 = Date.now();
@@ -830,6 +858,91 @@ function cardAgora(d) {
 }
 setInterval(() => document.querySelectorAll("[data-ini]").forEach(e => { const s = Math.max(0, Math.floor((Date.now() - new Date(e.dataset.ini)) / 1000)); e.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }), 1000);
 
+/* ---------- Modo Férias: cartão no Hoje, mapa das ilhas e baú do dia ---------- */
+const diasIlha = il => { const r = []; for (let x = il.de; x <= il.ate; x = addDias(x, 1)) { const w = diaSem(x); if (w >= 1 && w <= 5) r.push(x); } return r; };
+function paradaIlha(d, dia, h) {
+  const ok = statusDia(d, dia) === "ok", cls = ok ? "ok" : dia === h ? "hoje" : dia < h ? "passou" : "futuro";
+  return `<span class="fe-parada ${cls}" title="${DCURTO[diaSem(dia)]} ${dataBR(dia)}${ok ? " · feito" : ""}">${ok ? "⭐" : DCURTO[diaSem(dia)].slice(0, 1)}</span>`;
+}
+// true: venceu o chefão (nota no domínio) · false: tentou e não passou · null: sem chefão ou ainda não fez
+function medalhaIlha(d, il) {
+  if (!il.chefaoProvaId) return null;
+  const p = (d.provas || []).find(x => x.id === il.chefaoProvaId);
+  if (!p || !(Number(p.feitas) > 0 || p.feita)) return null;
+  return Number(p.melhor) >= Number(p.dominio || 8);
+}
+function cardFerias(d) {
+  const f = feriasCfg(d), h = d.hoje || hoje();
+  if (!f || h < addDias(f.inicio, -3) || h > addDias(f.fim, 3)) return "";
+  const ils = f.ilhas || [], pz = pausaDe(d, h), il = ilhaDe(d, h), prox = ils.find(i => i.de > h);
+  const med = ils.filter(i => medalhaIlha(d, i) === true).length;
+  let corpo;
+  if (pz) corpo = `<b>❄️ ${esc(pz.nome || "Pausa")}</b><span class="muted small">A chama está congelada até ${dataBR(pz.ate)}: ela não apaga. Aproveite!${prox ? ` A ${esc(prox.nome)} abre ${dataBR(prox.de)}.` : ""}</span>`;
+  else if (il) corpo = `<b>${il.emoji || "🏝️"} ${esc(il.nome)}</b><div class="fe-paradas">${diasIlha(il).map(x => paradaIlha(d, x, h)).join("")}</div><span class="muted small">Fase 1, Fase 2, Revanche e o baú no fim.${il.chefaoProvaId ? ` Chefão na ${DIAS[diaSem(il.ate)].toLowerCase()}!` : ""}</span>`;
+  else if (prox) corpo = `<b>${prox.emoji || "🏝️"} ${esc(prox.nome)}</b><span class="muted small">Abre ${DIAS[diaSem(prox.de)].toLowerCase()}, ${dataBR(prox.de)}.</span>`;
+  else corpo = `<b>👑 Você chegou ao fim das férias em jogo!</b>`;
+  return `<section class="painel-mundo fe-card" style="--w:#7A4FD6"><div class="faixa" style="--w:#7A4FD6"><b>FÉRIAS EM JOGO</b><span>🏅 ${med} ${med === 1 ? "medalha" : "medalhas"}</span></div><div class="pm-corpo">${corpo}<div><a class="btn ghost" href="#/ilhas">Ver o mapa das ilhas</a></div></div></section>`;
+}
+async function telaIlhas() {
+  app.className = "wrap"; carregando("Abrindo o mapa…");
+  const d = await api("inicioAluna"); cache.aluna = d;
+  const f = feriasCfg(d), h = d.hoje || hoje(), volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
+  if (!f) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>Mapa das ilhas</h1><p>O mapa aparece nas férias.</p><a class="btn" href="${volta}">Voltar</a></div></div>`; return; }
+  const ils = f.ilhas || [], blocos = [];
+  ils.forEach((il, i) => {
+    if (i > 0) (f.pausas || []).filter(p => p.de > ils[i - 1].ate && p.ate < il.de).forEach(p => blocos.push(`<div class="fe-pausa">❄️ <b>${esc(p.nome || "Pausa")}</b> · ${dataBR(p.de)} a ${dataBR(p.ate)}<br><span class="small">A chama fica congelada. Jogos de mesa com a família!</span></div>`));
+    const est = h > il.ate ? "passada" : h >= il.de ? "atual" : "fechada", med = medalhaIlha(d, il);
+    const rodape = med === true ? `<span class="fe-medalha">🏅 Medalha conquistada!</span>`
+      : med === false && est === "passada" ? `<span class="muted small">O chefão volta como Revanche na próxima ilha.</span>`
+      : il.chefaoProvaId ? `<span class="muted small">Chefão na ${DIAS[diaSem(il.ate)].toLowerCase()}, ${dataBR(il.ate)}</span>` : `<span class="muted small">🎁 Baú de boas-vindas</span>`;
+    blocos.push(`<div class="fe-ilha ${est}"><div class="fe-ilha-ico" aria-hidden="true">${est === "fechada" ? "🔒" : il.emoji || "🏝️"}</div><div class="fe-ilha-txt"><b>${esc(il.nome)}</b><span class="muted small">${dataBR(il.de)} a ${dataBR(il.ate)}${est === "atual" ? " · você está aqui" : ""}</span><div class="fe-paradas">${diasIlha(il).map(x => paradaIlha(d, x, h)).join("")}</div>${rodape}</div></div>`);
+  });
+  app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack fe-mapa"><div class="row between"><h1>Mapa das ilhas</h1><a class="btn ghost" href="${volta}">Voltar</a></div>
+    ${isaBalao("oi", "Cada dia de estudo acende uma estrela na trilha. Vencendo o chefão, você ganha a medalha da ilha!", 56)}<div class="fe-trilha">${blocos.join("")}</div></div></div>`;
+}
+const FRASES_BAU = [
+  "Você foi até o fim hoje! Isso tem nome: persistência.",
+  "A Sol está de barriga cheia e ronronando. Obrigada por cuidar dela!",
+  "Errar faz parte do jogo. O importante é tentar de novo, com calma.",
+  "Cada fase de hoje deixou o seu cérebro um pouquinho mais forte.",
+  "Pensar devagar ganha de responder correndo. Você mostrou isso hoje!",
+  "Conta para a mamãe o que você aprendeu hoje. Ela vai adorar!",
+  "Amanhã tem mais uma parada na trilha. Até lá, descanse e brinque!"
+];
+const bauSVG = () => `<svg viewBox="0 0 160 130" width="180" role="img" aria-label="Baú do tesouro"><rect x="22" y="58" width="116" height="62" rx="8" fill="#B5763A"/><rect x="22" y="58" width="116" height="10" fill="#8E5A2B"/><rect x="72" y="66" width="16" height="20" rx="3" fill="#E5C23A"/>
+  <g class="tampa"><path d="M22 60v-18a20 20 0 0 1 20-20h76a20 20 0 0 1 20 20v18z" fill="#C98A47"/><rect x="72" y="46" width="16" height="16" rx="3" fill="#E5C23A"/></g>
+  <g class="brilho"><circle cx="80" cy="40" r="6" fill="#FFD34A"/><path d="M80 10v14M56 20l8 10M104 20l-8 10M44 40h12M104 40h12" stroke="#FFD34A" stroke-width="4" stroke-linecap="round"/></g></svg>`;
+function missoesDia(d) {
+  const f = feriasCfg(d) || {}, fh = d.feriasHoje || {}, h = d.hoje || hoje();
+  const val = { acertos1: Number(fh.acertos1) || 0, pense: Number(fh.pense) || 0, ouvir: store.get("ouviu-" + h, false) ? 1 : 0 };
+  return (f.missoes || []).map(m => Object.assign({}, m, { feito: Math.min(val[m.id] || 0, m.meta), ok: (val[m.id] || 0) >= m.meta }));
+}
+async function telaBau(dia) {
+  app.className = "wrap"; carregando("Abrindo o baú…");
+  const d = await api("inicioAluna"); cache.aluna = d;
+  const h = d.hoje || hoje(); dia = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : h;
+  const volta = sess.papel === "adulto" ? "#/aluna/hoje" : "#/hoje";
+  if (!bauPronto(d, dia)) { app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack"><h1>O baú ainda está trancado</h1>${isaBalao("dica", "Termine as fases do dia e volte aqui: o baú abre sozinho!", 56)}<a class="btn" href="${volta}">Voltar para Hoje</a></div></div>`; return; }
+  const ganhos = ((d.banco || {}).extrato || []).filter(x => x.dia === dia && x.area === "estudos");
+  const total = ganhos.reduce((a, x) => a + (Number(x.qtd) || 0), 0);
+  const frase = FRASES_BAU[Number(dia.replace(/-/g, "")) % FRASES_BAU.length];
+  const ms = dia === h ? missoesDia(d) : [];
+  app.innerHTML = `<div class="tab-wrap"><div class="tab-card stack fe-bau-tela"><h1>Baú do dia</h1>
+    <div class="fe-bau" id="fe-bau">${bauSVG()}</div><div><button id="fe-abrir">Abrir o baú!</button></div>
+    <div id="fe-premio" class="stack" hidden>${isaBalao("torcendo", `${esc(frase)} <button class="ouvir mini ghost" type="button" data-fala="${esc(frase)}" aria-label="Ouvir">${ico("som", 14)}</button>`, 64)}
+      <p class="fe-total">⭐ <b>${total}</b> ${total === 1 ? "estrela" : "estrelas"} de estudo neste dia</p>
+      ${ganhos.length ? `<ul class="fe-ganhos">${ganhos.map(x => `<li>${esc(x.titulo)} <b>+${Number(x.qtd) || 0}</b></li>`).join("")}</ul>` : `<span class="muted small">As estrelas aparecem aqui quando o servidor confere as atividades.</span>`}
+      ${ms.length ? `<h3>Missões do dia</h3><ul class="fe-missoes">${ms.map(m => `<li class="${m.ok ? "ok" : ""}">${m.ok ? "✅" : "⬜"} ${esc(m.titulo)} <span class="muted small">${m.feito} de ${m.meta}</span></li>`).join("")}</ul>` : ""}
+    </div><a class="btn ghost" href="${volta}">Voltar para Hoje</a></div></div>`;
+  $("#fe-abrir").onclick = e => {
+    e.target.hidden = true; $("#fe-bau").classList.add("aberto"); $("#fe-premio").hidden = false; falar(frase);
+    if (sess.papel !== "adulto" && !d.feitos.includes(dia + "-bau")) api("marcarFeito", { item: dia + "-bau" }).then(() => { cache.aluna = null; }).catch(() => { });
+  };
+  const bo = $("#fe-premio [data-fala]"); if (bo) bo.onclick = () => falar(bo.dataset.fala);
+}
+// missão "ouvir 1 explicação": qualquer botão Ouvir conta (só no aparelho dela)
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest(".ouvir, .papo-ouvir")) store.set("ouviu-" + hoje(), true); }, true);
+
 /* ---------- Hoje ---------- */
 function abaHoje(d) {
   const h = d.hoje || hoje();
@@ -856,7 +969,7 @@ function abaHoje(d) {
   const aula = infoAula(), proxEsc = d.agenda.filter(a => diasAte(a.data) >= 0).slice(0, 3);
   const lendo = d.livros.filter(l => l.status === "lendo");
   return `<p class="hoje-data">${dataTxt}</p>
-   <div class="home3"><div class="stack c1">${cardHumor(d)}${seguro(() => cardDeveres(d))}${seguro(() => cardAgora(d))}${cardDevendo(d)}${seguro(() => rotinaBloco(d, "antes"))}<div id="estudo-hoje">${estudo}</div>${seguro(() => rotinaBloco(d, "meio"))}${seguro(() => rotinaBloco(d, "noite"))}
+   <div class="home3"><div class="stack c1">${cardHumor(d)}${seguro(() => cardDeveres(d))}${seguro(() => cardAgora(d))}${cardDevendo(d)}${seguro(() => rotinaBloco(d, "antes"))}${seguro(() => cardFerias(d))}<div id="estudo-hoje">${estudo}</div>${seguro(() => rotinaBloco(d, "meio"))}${seguro(() => rotinaBloco(d, "noite"))}
     ${atrasados.length ? `<section class="painel-mundo" style="--w:var(--bad)"><div class="faixa" style="--w:var(--bad)"><b>FICOU PARA TRÁS</b><span>faça quando terminar o de hoje</span></div><div class="pm-corpo"><div class="itens">${atrasados.slice(-4).map(([dia, it], i) => linhaItem(d, dia, Object.assign({}, it, { descricao: `Era para ${DCURTO[diaSem(dia)].toLowerCase()}, ${dataBR(dia)}` }), i, false)).join("")}</div></div></section>` : ""}
    </div><aside class="stack c2">${cardSol(d)}${cardEstrelas(d)}${cardDia(d)}</aside><aside class="stack c3">
     <section class="painel-mundo" style="--w:var(--escola)">${faixa("escola", "Hoje à tarde")}<div class="pm-corpo">${aula.aulas.length ? `${aula.aulas.map(a => `<div class="aula-l"><span class="mchip" style="--mc:${corMat(a.split(" ")[0])}">${esc(a)}</span></div>`).join("")}<span class="muted small">13:15 às 17:15 · ${esc(aula.linha)}</span>` : `<span>${esc(aula.linha)}</span>`}

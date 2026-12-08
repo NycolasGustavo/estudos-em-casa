@@ -232,6 +232,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
   <section data-pane="geral" class="stack">
     <div class="g3">
       <div class="panel" id="g-missao"></div>
+      <div class="panel" id="g-ferias" style="display:none"></div>
       <div class="panel" id="g-check"></div>
       <div class="panel" id="g-alertas"></div>
     </div>
@@ -456,7 +457,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
   const META_LIVROS = {2026:3, 2027:12, 2028:18, 2029:20, 2030:24, 2031:24};
   const COR = {verde:"var(--good)", amarelo:"var(--warn)", vermelho:"var(--bad)", preto:"var(--black)"};
   const $ = id => document.getElementById(id);
-  const state = {avaliacoes:[], notas:[], leitura:[], medicoes:[], metas:[], dias:[], agenda:[], plano:[], feitos:[], gravacoes:[], videos:[], assistidos:[], estrelas:[], humor:[], jogos:[], conversas:[], conversa_perguntas:[], meensina:[], lumi_memoria:[], lumi_alertas:[], lumi_config:[]};
+  const state = {avaliacoes:[], notas:[], leitura:[], medicoes:[], metas:[], dias:[], agenda:[], plano:[], feitos:[], gravacoes:[], videos:[], assistidos:[], estrelas:[], humor:[], jogos:[], conversas:[], conversa_perguntas:[], meensina:[], lumi_memoria:[], lumi_alertas:[], lumi_config:[], ferias:[]};
   let extra = {tentativas:[],provas:[],pendentesCorrecao:[],habilidades:[]};
   let db = null, materia = "Português", ano = new Date().getFullYear();
   const anoAtual = new Date().getFullYear();
@@ -1114,9 +1115,26 @@ tr.det td{background:var(--bg);padding:12px 14px}
   const DICA_CK={caderno:"combinar 5 minutos de cópia caprichada logo ao chegar",sala:"pedir para ela mostrar o caderno de sala antes do lanche",deveres:"deixar um horário fixo para os deveres",agenda:"pedir que ela leia a agenda em voz alta ao chegar",aula:"perguntar 'qual foi a coisa mais legal que você aprendeu hoje?'",estudo:"fazer o estudo logo depois do café da manhã",ontem:"conferir o 'ficou devendo' logo no início do checklist"};
   function feitoEm(it){ if(it.provaId){ const t=(extra.tentativas||[]).filter(x=>x.provaId===it.provaId).map(x=>x.data).sort(); return t[0]||null; } const f=state.feitos.find(x=>x._id===it.id); return f?f.data:null; }
   function statusDiaA(dia){ const h=hoje(); const p=state.plano.find(x=>x._id===dia); const its=(p&&p.itens)||[]; const av=state.dias.find(x=>x.data===dia);
-    if(!its.length||(av&&av.folga)) return "neutro"; if(its.every(i=>{ const f=feitoEm(i); return f&&f<=dia; })) return "ok"; if(dia===h) return "pendente"; return new Date(dia+"T12:00:00").getDay()===0?"neutro":"falhou"; }
+    if(!its.length||(av&&av.folga)||pausaA(dia)) return "neutro"; if(its.every(i=>{ const f=feitoEm(i); return f&&f<=dia; })) return "ok"; if(dia===h) return "pendente"; return new Date(dia+"T12:00:00").getDay()===0?"neutro":"falhou"; }
   function ofensivaA(){ const h=hoje(); const ps=state.plano.map(x=>x._id).sort(); if(!ps.length) return 0; let n=0, d=h; while(d>=ps[0]){ const st=statusDiaA(d); if(st==="ok") n++; else if(st==="falhou") break; d=addD(d,-1); } return n; }
+  // Modo Férias: pausa congelada, ilhas e medalhas (config em docs col "ferias")
+  const feriasA=()=>state.ferias.find(x=>x._id==="2026-2027")||null;
+  function pausaA(dia){ const f=feriasA(); return !!(f&&(f.pausas||[]).some(p=>dia>=p.de&&dia<=p.ate)); }
+  function renderFerias(){
+    const el=$("g-ferias"); if(!el) return; const f=feriasA(), h=hoje();
+    if(!f||h<addD(f.inicio,-7)||h>addD(f.fim,7)){ el.style.display="none"; return; } el.style.display="";
+    const linhas=(f.ilhas||[]).map(il=>{
+      const dias=[]; for(let x=il.de;x<=il.ate;x=addD(x,1)){ const w=new Date(x+"T12:00:00").getDay(); if(w>=1&&w<=5) dias.push(x); }
+      const ok=dias.filter(x=>statusDiaA(x)==="ok").length;
+      const tent=il.chefaoProvaId?(extra.tentativas||[]).filter(t=>t.provaId===il.chefaoProvaId):[];
+      const melhor=tent.length?Math.max(...tent.map(t=>+t.nota||0)):null;
+      const chef=!il.chefaoProvaId?'<span class="tag">sem chefão</span>':melhor==null?'<span class="tag">chefão ainda não feito</span>':melhor>=8?`<span class="pill good">🏅 chefão ${f1(melhor)}</span>`:`<span class="pill bad">chefão ${f1(melhor)}: volta como Revanche</span>`;
+      const est=h>il.ate?"passada":h>=il.de?"atual":"futura";
+      return `<div class="mis-i">${il.emoji||""} <b>${esc(il.nome)}</b> <span class="tag">${il.de.slice(8,10)}/${il.de.slice(5,7)} a ${il.ate.slice(8,10)}/${il.ate.slice(5,7)}${est==="atual"?" · agora":""}</span> · ${ok}/${dias.length} dias completos · ${chef}</div>`; }).join("");
+    el.innerHTML=`<div class="card-h"><h2>Férias em jogo</h2><span class="tag">${pausaA(h)?"❄️ pausa: a chama está congelada":"30 min por dia, de segunda a sexta"}</span></div>${linhas}<div class="tag" style="margin-top:6px">Bônus (servidor): fase perfeita +${(f.estrelas||{}).fasePerfeita||0}, baú +${(f.estrelas||{}).bau||0}, chefão +${(f.estrelas||{}).chefao||0}, Grande Chefão +${(f.estrelas||{}).grandeChefao||0}.</div>`;
+  }
   function renderHoje(){
+    try{ renderFerias(); }catch(e){ console.error("ferias:",e); }
     const h=hoje(), dt=new Date(h+"T12:00:00"); $("hoje-txt").textContent=dt.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
     const p=state.plano.find(x=>x._id===h), its=(p&&p.itens)||[], fe=its.filter(i=>statusItem(i).feito).length, of=ofensivaA();
     $("g-missao").innerHTML=`<div class="card-h"><h2>Missão do dia</h2><span class="pill ${of?"good":"na"}">🔥 ${of} dia${of===1?"":"s"} de ofensiva</span></div>`+

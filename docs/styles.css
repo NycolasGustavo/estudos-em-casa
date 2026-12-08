@@ -758,3 +758,29 @@ mark.kw{background:#FFE08A;color:inherit;font-weight:700;padding:0 3px;border-ra
 
 .vit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.vit{justify-content:space-between}
 .vit-img{height:110px;border-radius:12px;background:linear-gradient(135deg,#FFF3D6,#FFE0B8);display:flex;align-items:center;justify-content:center;overflow:hidden}.vit-img span{font-size:58px;line-height:1}.vit-img img{width:100%;height:100%;object-fit:cover}
+
+/* Modo Férias: mapa das ilhas, paradas, baú */
+.fe-card .pm-corpo{display:flex;flex-direction:column;gap:6px}
+.fe-paradas{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.fe-parada{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;background:#E9ECF2;color:#5E6483;border:2px solid #C9CCD6}
+.fe-parada.ok{background:#FFF3D6;border-color:#E5A41A}
+.fe-parada.hoje{background:#fff;border-color:#7A4FD6;color:#7A4FD6;box-shadow:0 0 0 3px #E6DDFB}
+.fe-parada.passou{opacity:.55}
+.fe-trilha{display:flex;flex-direction:column;gap:14px;position:relative;padding-left:22px;border-left:6px dashed #C9CCD6;margin-left:18px}
+.fe-ilha{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid #C9CCD6;border-radius:18px;padding:12px 14px;position:relative}
+.fe-ilha:nth-child(even){margin-left:28px}
+.fe-ilha.atual{border-color:#7A4FD6;box-shadow:0 0 0 4px #E6DDFB}
+.fe-ilha.fechada{opacity:.6}
+.fe-ilha-ico{font-size:38px;line-height:1;min-width:48px;text-align:center}
+.fe-ilha-txt{display:flex;flex-direction:column;gap:2px}
+.fe-medalha{font-weight:800;color:#B8860B}
+.fe-pausa{background:#EAF4FF;border:2px dashed #7FB2E5;border-radius:14px;padding:10px 14px;color:#2F55C9}
+.fe-bau-tela{align-items:center;text-align:center}
+.fe-bau .tampa{transform-origin:22px 60px;transition:transform .8s cubic-bezier(.3,1.6,.5,1)}
+.fe-bau .brilho{opacity:0;transition:opacity .6s .4s}
+.fe-bau.aberto .tampa{transform:rotate(-28deg) translate(-6px,-10px)}
+.fe-bau.aberto .brilho{opacity:1}
+.fe-total{font-size:1.3rem;margin:4px 0}
+.fe-ganhos,.fe-missoes{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;text-align:left}
+.fe-missoes li.ok{font-weight:700}
+@media (prefers-reduced-motion:reduce){.fe-bau .tampa,.fe-bau .brilho{transition:none}}
