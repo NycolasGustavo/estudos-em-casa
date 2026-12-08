@@ -82,7 +82,7 @@ function doPost(e) {
       agendaAdicionar: () => acaoAluna_("agendaAdicionar", req, sess),
       agendaRemover: () => acaoAluna_("agendaRemover", req, sess),
       marcarFeito: () => acaoAluna_("marcarFeito", req, sess),
-      errosHoje: () => ERROS.filter(e => !e.resolvido && e.proxima <= hoje_()).slice(0, 5).map(e => ({ id: e.id, materia: e.materia, habilidade: e.habilidade, etapa: e.etapa, vezes: e.vezes, questao: Object.assign({}, e.questao, { correta: undefined, aceitas: undefined, explicacao: undefined }) })),
+      errosHoje: () => errosFiltro_(req).map(e => ({ id: e.id, materia: e.materia, habilidade: e.habilidade, etapa: e.etapa, vezes: e.vezes, questao: Object.assign({}, e.questao, { correta: undefined, aceitas: undefined, explicacao: undefined }) })),
       responderErro: () => responderErro_(req),
       registrarTabuada: () => acaoAluna_("registrarTabuada", req, sess),
       registrarGravacao: () => acaoAluna_("registrarGravacao", req, sess),
@@ -437,7 +437,14 @@ var DOCS = { avaliacoes: {}, notas: {}, leitura: {}, medicoes: {}, metas: {}, di
 function docsJson_() { const o = {}; Object.keys(DOCS).forEach(c => o[c] = Object.keys(DOCS[c]).map(id => Object.assign({}, DOCS[c][id], { _id: id }))); return o; }
 function gravarDoc_(req) { const id = req.id || ("d" + Date.now() + Math.floor(Math.random() * 1000)); const c = DOCS[req.col]; if (!c) throw new Error("coleção inválida"); c[id] = req.merge ? Object.assign({}, c[id] || {}, req.data) : Object.assign({}, req.data); return { id }; }
 
-DOCS.agenda = {}; DOCS.plano = {}; DOCS.feitos = {}; DOCS.gravacoes = {};
+DOCS.agenda = {}; DOCS.plano = {}; DOCS.feitos = {}; DOCS.gravacoes = {}; DOCS.ferias = {};
+// Revanche das férias: só as habilidades pedidas; sem nenhuma devida, o caderno normal
+function errosFiltro_(req) {
+  const dev = ERROS.filter(e => !e.resolvido && e.proxima <= hoje_());
+  if (!Array.isArray(req.habilidades)) return dev.slice(0, 5);
+  const f = dev.filter(e => req.habilidades.indexOf(e.habilidade) >= 0);
+  return (f.length ? f : dev).slice(0, req.limite || 5);
+}
 function inicioAlunaV2_() {
   const b = inicioAluna_();
   const h = hoje_();
@@ -452,6 +459,7 @@ function inicioAlunaV2_() {
   b.feitos = Object.keys(DOCS.feitos);
   b.feitosInfo = Object.assign({}, DOCS.feitos);
   b.erros = errosResumo_();
+  b.ferias = DOCS.ferias["2026-2027"] || null; b.feriasHoje = { acertos1: 0, pense: 0 };
   b.recompensa = DOCS.metas.recompensa || null;
   b.diario = Object.keys(DOCS.dias).map(k => DOCS.dias[k]).sort((x, y) => y.data.localeCompare(x.data));
   b.historico = b.historico.map(x => Object.assign(x, { provaId: x.provaId || (linhas_("Tentativas").find(t => t.id === x.id) || {}).provaId }));

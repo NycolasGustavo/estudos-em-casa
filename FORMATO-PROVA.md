@@ -145,3 +145,20 @@ Base: laudo neuropsicológico (atenção e controle inibitório baixos, memória
 - Guarda só o texto: `conversas/<data>` com `respostas:[{pergunta, materia, tipo, texto, segundos, palavras, falou, refez, seguimento}]`, `duracao`, `voz`. Refeita: a anterior fica em `anterior`. A rotina acrescenta `analise:{resumo, conteudos[], duvidas[], agenda[], observacoes}`.
 - O "Me ensina" deixou de pedir a explicação da aula (fica na conversa).
 - Painel: aba Conversas.
+
+## Modo Férias (09/12/2026 a 29/01/2027)
+Plano "Férias em jogo": 30 min por dia, de segunda a sexta, em ilhas semanais. Pausa de 24/12 a 03/01 com a ofensiva congelada.
+
+- **Configuração:** `app.docs` col `ferias`, id `2026-2027`:
+  `{inicio, fim, semConversa, estrelasLigadas, estrelas:{fasePerfeita, bau, chefao, grandeChefao}, pausas:[{de, ate, nome}], missoes:[{id, titulo, meta}], ilhas:[{id, nome, emoji, de, ate, habilidades[], chefaoProvaId}]}`.
+  `habilidades: ["*"]` = todas (Grande Chefão). Vai para a tela dela em `inicioAluna.ferias` e para o painel em `docs`.
+- **Plano do dia de férias:** documento do plano com `"ilha": "<id>"`. Momentos novos: `fase1` (Matemática), `fase2` (Português ou Inglês), `revanche`, `bau`, `chefao`.
+  Modelo: aquecimento (tabuada ou `pare`, 3 min) → `fase1` (~10 min) → `fase2` (~8 min) → Revanche (5 min) → baú (2 min) → Me ensina opcional.
+  - **Revanche:** o app troca o "Revisar meus erros" por "Revanche" depois das fases. `api('errosHoje', {habilidades, limite: 5})` usa `app.erros_revanche`: só os erros devidos das habilidades da ilha atual e das anteriores; sem nenhum, o caderno normal.
+  - **Baú:** item virtual (`acao: "bau"`), abre em `#/bau/<data>` quando todos os itens do plano (menos os da tarde) estão feitos. Mostra uma frase, as estrelas de estudo do dia e as 3 missões (`inicioAluna.feriasHoje`: `acertos1`, `pense`; "ouvir" conta no aparelho quando ela aperta um botão Ouvir). Não conta para a ofensiva nem para a tigela.
+  - **Conversa da escola:** não aparece nos dias de férias com `semConversa: true`.
+- **Ofensiva:** dias dentro de `pausas` são neutros (não acendem nem apagam a chama), no app e no painel.
+- **Mapa das ilhas:** `#/ilhas` (cartão "Férias em jogo" no Hoje). Parada acesa = dia completo; medalha = chefão com nota ≥ domínio.
+- **Atividades de férias:** `conteudo.ferias = true` e `conteudo.ilha`. Chefão: `conteudo.chefao = "ilha"` ou `"grande"`, com `dominio: 8` e 3 rodadas.
+- **Estrelas bônus (só o servidor, em `app.banco_creditos`, com `estrelasLigadas: true`):** fase perfeita (1ª tentativa de atividade de férias com nota 10) +1; baú (todos os itens do plano de férias feitos até o dia) +3; chefão vencido +10; Grande Chefão +30. Valores em `ferias.estrelas`.
+- Migration: `supabase/migrations/20261208_ferias.sql`. Teste: `HOJE=2026-12-10 LUMI_APRESENTOU=1 node teste/server.js` e `node teste/e2e-ferias.js`.
