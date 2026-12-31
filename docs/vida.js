@@ -143,13 +143,32 @@ window.VIDA = (function () {
   const relogio = () => `<div class="v-topo"><b class="v-hora">${hhmm()}</b><span class="v-clima">${climaTxt()}</span></div>`;
   setInterval(() => { document.querySelectorAll(".v-hora").forEach(e => { if (e.textContent !== hhmm()) e.textContent = hhmm(); }); }, 5000);
 
+  const saud = () => { const x = new Date().getHours(); return x < 12 ? "Bom dia" : x < 18 ? "Boa tarde" : "Boa noite"; };
+  /* ---------- meus números da semana: só o que já foi conquistado, sem comparar nem cobrar ---------- */
+  function cardSemana(d, h) {
+    if (!window.IND) return "";
+    const ini = C.segundaDe(h), dias = [1, 2, 3, 4, 5].map((_, i) => C.addDias(ini, i)), na = x => x && x >= ini && x <= h, F = d.feitosInfo || {};
+    const hist = (d.historico || []).filter(x => na(x.data)), its = (d.plano || []).filter(p => p._id >= ini && p._id <= C.addDias(ini, 6)).flatMap(p => (p.itens || []).filter(i => !C.descartado(d, i)));
+    const feitas = its.filter(i => C.itemFeito(d, null, i)).length, estudou = new Set(hist.map(x => x.data).concat(its.filter(i => F[i.id] && na(F[i.id].data)).map(i => F[i.id].data)));
+    const ce = hist.reduce((s, x) => s + (+x.pontos || 0), 0), to = hist.reduce((s, x) => s + (+x.max || 0), 0);
+    const lidos = (d.livros || []).filter(l => l.status === "lido" && String(l.fim).startsWith(h.slice(0, 4))).length, lendo = (d.livros || []).find(l => l.status === "lendo");
+    const dots = `<span class="v-dots">${dias.map((x, i) => `<span class="${estudou.has(x) ? "on" : ""} ${x === h ? "hj" : ""}"><i>${estudou.has(x) ? C.ico("check", 15) : ""}</i>${["S", "T", "Q", "Q", "S"][i]}</span>`).join("")}</span>`;
+    return `<section class="v-sem"><h2>Minha semana em números</h2><div class="i-tiles n2">
+      <div class="i-tile"><span class="i-r">Dias em que estudei</span>${dots}<span class="i-f">${estudou.size ? `${estudou.size} ${estudou.size === 1 ? "dia" : "dias"} nesta semana` : "A semana está começando"}</span></div>
+      ${IND.tile("Atividades prontas", feitas, its.length ? `de ${its.length}` : "", its.length ? "nesta semana" : "Nenhuma marcada nesta semana")}
+      ${IND.tile("Perguntas que acertei", ce, to ? `de ${to}` : "", to ? "nas atividades da semana" : "Aparece depois da primeira atividade")}
+      ${IND.tile("Livros que terminei", lidos, "neste ano", lendo ? `Lendo: ${C.esc(lendo.titulo)}` : "Escolha o próximo com um adulto")}</div></section>`;
+  }
+
   const COR = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" };
   function home(d) {
     const h = d.hoje, s = situacao(d, h), falta = s.ms.filter(m => !m.completo).length, ev = eventosEm(d, h).length, atv = s.ms.reduce((n, m) => n + m.estudo.length, 0);
     setTimeout(() => buscaClima(d), 50);
     const resumo = [s.ms.length ? (falta ? `${falta} ${falta === 1 ? "momento" : "momentos"} pela frente` : "dia completo") : "dia livre", atv ? `${atv} ${atv === 1 ? "atividade" : "atividades"} de estudo` : "sem estudo hoje", ev ? `${ev} ${ev === 1 ? "compromisso" : "compromissos"}` : ""].filter(Boolean).join(" · ");
-    return `<div class="v-saud"><div><p class="muted">${C.DIAS[C.diaSem(h)]}, ${C.dataBR(h)} · ${resumo}</p></div>${d.corSemana && COR[d.corSemana] ? `<span class="v-cor ${d.corSemana}">Semana ${COR[d.corSemana]}</span>` : ""}</div>
-      <div class="v-lay"><div class="stack">${cardCheckin(d)}${cardAgora(d, h)}${cardDeveres(d)}${cardMetas(d)}</div>
+    const feitos = s.ms.filter(m => m.completo).length, tot = s.ms.length, r = 46, c = 2 * Math.PI * r;
+    return `<section class="i-hero v-hero"><div><p class="i-k">${C.DIAS[C.diaSem(h)]}, ${C.dataBR(h)}</p><h1>${saud()}, ${C.esc((d.nome || "").split(" ")[0] || "Isabella")}!</h1><p>${resumo[0].toUpperCase() + resumo.slice(1)}</p>${d.corSemana && COR[d.corSemana] ? `<span class="v-cor ${d.corSemana}">Semana ${COR[d.corSemana]}</span>` : ""}</div>
+      <div class="v-dir">${tot ? `<div class="v-anel" role="img" aria-label="${feitos} de ${tot} momentos do dia completos"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="${r}" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="9"/>${feitos ? `<circle cx="52" cy="52" r="${r}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c * feitos / tot} ${c}" transform="rotate(-90 52 52)"/>` : ""}</svg><div>${feitos}/${tot}<small>do dia</small></div></div>` : ""}${relogio()}</div></section>
+      <div class="v-lay"><div class="stack">${cardCheckin(d)}${cardAgora(d, h)}${cardDeveres(d)}${cardSemana(d, h)}${cardMetas(d)}</div>
       <aside class="stack">${C.adulto() ? "" : `<section class="v-lumi"><button type="button" data-vlumi="ajuda">Me ajuda<small>tirar uma dúvida com o Lumi</small></button><button type="button" class="des" data-vlumi="desabafo">Desabafo<small>contar o que estou sentindo</small></button></section>`}
         ${cardDia(d, h)}${cardEventos(d)}${C.cardEstrelas(d)}</aside></div>`;
   }
