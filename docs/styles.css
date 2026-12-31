@@ -857,3 +857,6 @@ button:not(.ghost):not(.v-link):not(.opt):not(:disabled):hover{filter:brightness
 @media (max-width:980px){.v-lay{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.v-agora{padding:18px 14px}.v-agora .item{flex-wrap:wrap}.v-agora .item>:nth-child(2){flex:1 1 60%}.v-agora .item>.btn,.v-agora .item>a.btn{width:100%;justify-content:center}}
 @media (max-width:560px){.v-dots{gap:4px}.v-dots i{width:21px;height:21px}}
+.v-abre{margin-left:auto;font-size:14px;font-weight:600;color:var(--accent);border:1.5px solid var(--accent);border-radius:99px;padding:4px 12px;white-space:nowrap}
+.v-m[open] .v-abre{display:none}.v-m summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+.vk[aria-disabled="true"]{background:#F1F5FB;color:var(--soft);cursor:default}

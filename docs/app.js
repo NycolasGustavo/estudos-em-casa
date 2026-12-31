@@ -97,7 +97,7 @@ function faixaAdulto(r) {
   const mostra = sess && sess.papel === "adulto" && (r || rota())[0] !== "adulto";
   if (!mostra) { if (f) f.remove(); return; }
   if (!f) { f = document.createElement("div"); f.id = "faixa-adulto"; f.className = "faixa-adulto"; f.setAttribute("role", "alert"); document.body.prepend(f); }
-  f.innerHTML = `<span><b>Login do adulto (${esc(sess.nome)}).</b> Os vídeos e o termômetro de humor não contam para a Isabella neste login.</span><button class="mini" id="sair">Sair e entrar com o PIN da Isabella</button>`;
+  f.innerHTML = `<span><b>Login do adulto (${esc(sess.nome)}).</b> Aqui não dá para marcar as tarefas do dia, e os vídeos e o humor não contam para a Isabella.</span><button class="mini" id="sair">Sair e entrar com o PIN da Isabella</button>`;
 }
 function topo(extra = "") {
   return `<header class="top"><a class="brand" href="${sess && sess.papel === "adulto" ? "painel.html" : "#/"}" style="text-decoration:none"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="var(--accent)"/><path d="M6 9c3-1.5 5.5-1.5 8 0v11c-2.5-1.5-5-1.5-8 0zM22 9c-3-1.5-5.5-1.5-8 0v11c2.5-1.5 5-1.5 8 0z" fill="#fff"/></svg>Estudos em Casa</a><div class="row">${extra}<span class="muted hide-sm">${esc(sess.nome)}</span><button class="mini ghost" id="sair">Sair</button></div></header>`;
