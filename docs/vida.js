@@ -33,7 +33,7 @@ window.VIDA = (function () {
     const adiantar = atual ? null : ms.slice(0, Math.max(0, i)).find(m => !m.completo && (m.tipo === "Estudo" || m.movel || m.id === "casa")) || null;
     return { ms, atual, depois, adiantar, tudo: ms.length > 0 && ms.every(m => m.completo) };
   }
-  const caixa = (i, trava) => `<button type="button" class="vk ${i.feito ? "ok" : ""}" data-vk="${C.esc(i.id)}" aria-pressed="${i.feito}" ${i.feito || trava ? "disabled" : ""}><span class="vk-q">${i.feito ? C.ico("check", 20) : ""}</span><span>${C.esc(i.titulo)}</span></button>`;
+  const caixa = (i, trava) => `<button type="button" class="vk ${i.feito ? "ok" : ""}" data-vk="${C.esc(i.id)}" aria-pressed="${i.feito}" ${i.feito ? "disabled" : trava ? `aria-disabled="true"` : ""}><span class="vk-q">${i.feito ? C.ico("check", 20) : ""}</span><span>${C.esc(i.titulo)}</span></button>`;
   function conteudo(d, dia, m, trava) {
     const prox = m.estudo.findIndex(x => !x.feito);
     return `${m.estudo.length ? `<div class="itens">${m.estudo.map((x, k) => C.linhaItem(d, dia, x.it, k, k === prox)).join("")}</div>` : ""}
@@ -55,12 +55,15 @@ window.VIDA = (function () {
     return `<section class="v-agora" id="estudo-hoje">${corpo}</section>
       ${dp ? `<section class="v-depois"><span class="v-k">Depois · ${C.esc(dp.hora)}</span><b>${C.esc(dp.titulo)}</b></section>` : ""}`;
   }
+  // o momento aberto em "Meu dia" continua aberto depois de cada check
+  const abertos = new Set();
+  document.addEventListener("toggle", e => { const x = e.target; if (x.matches && x.matches("details[data-mom]") && x.isConnected) abertos[x.open ? "add" : "delete"](x.dataset.mom); }, true);
   function cardDia(d, dia) {
     const s = situacao(d, dia), t = agoraMin(), adulto = C.adulto();
     return `<section class="panel stack"><h3>Meu dia</h3><div class="v-dia">${s.ms.map(m => {
       const abre = min(m.hora) <= t + 30, cls = m.completo ? "ok" : m === s.atual ? "agora" : "";
       const linha = `<span class="v-h">${C.esc(m.hora)}</span><b>${C.esc(m.titulo)}</b>${m.completo ? `<span class="v-ok">${C.ico("check", 18)}</span>` : m === s.atual ? `<span class="v-ag">agora</span>` : ""}`;
-      return abre && m !== s.atual && !m.completo ? `<details class="v-m ${cls}"><summary>${linha}</summary>${conteudo(d, dia, m, adulto)}</details>` : `<div class="v-m ${cls}">${linha}</div>`;
+      return abre && m !== s.atual && !m.completo ? `<details class="v-m ${cls}" data-mom="${C.esc(m.id)}" ${abertos.has(m.id) ? "open" : ""}><summary>${linha}<span class="v-abre">${m.itens.some(i => !i.feito) && !adulto ? "Marcar" : "Ver"}</span></summary>${conteudo(d, dia, m, adulto)}</details>` : `<div class="v-m ${cls}">${linha}</div>`;
     }).join("")}</div></section>`;
   }
 
@@ -180,7 +183,7 @@ window.VIDA = (function () {
   /* ---------- cliques ---------- */
   function clique(b, d, redesenha) {
     const h = d.hoje, marca = (id, msg) => {
-      if (C.adulto()) return C.toast("No login do adulto nada é marcado.");
+      if (C.adulto()) return C.toast("Só a Isabella marca, no login dela. Aqui é só para ver.");
       d.feitosInfo = d.feitosInfo || {}; if (d.feitosInfo[id]) return;
       const antes = situacao(d, h).ms.filter(m => m.completo).length;
       d.feitosInfo[id] = { data: h, em: new Date().toISOString() }; d.feitos.push(id); redesenha();
