@@ -6,7 +6,10 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = n => (Math.round(Number(n) * 10) / 10).toFixed(1).replace(".", ",");
-const clsNota = n => n >= 8.5 ? "s-ok" : n >= 7 ? "s-warn" : "s-bad";
+// Faixas de nota (2027): azul 9,5 a 10 · verde 8,5 a 9,4 · amarelo 7,0 a 8,4 · vermelho abaixo de 7
+const faixaNota = n => n >= 9.5 ? "azul" : n >= 8.5 ? "ok" : n >= 7 ? "warn" : "bad";
+const clsNota = n => "s-" + faixaNota(n);
+const COR_FAIXA = { azul: "var(--top)", ok: "var(--ok)", warn: "var(--sun)", bad: "var(--bad)" };
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const dataBR = s => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).split("-"); return d ? `${d}/${m}` : s; };
 const store = {
@@ -166,7 +169,7 @@ function semanaISO(s) {
 }
 function anel(n) {
   const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, n / 10));
-  const cor = n >= 8.5 ? "var(--ok)" : n >= 7 ? "var(--sun)" : "var(--bad)";
+  const cor = COR_FAIXA[faixaNota(n)];
   return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="65" cy="65" r="${r}" fill="none" stroke="${cor}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 65 65)"/><text x="65" y="75" text-anchor="middle" font-family="Bricolage Grotesque, Figtree, sans-serif" font-size="32" font-weight="600" fill="currentColor">${fmtN(n)}</text></svg>`;
 }
 
@@ -1067,6 +1070,10 @@ function abaAulas(d) {
 }
 
 /* ---------- gráfico com datas no eixo x ---------- */
+function fundoFaixas(Y, x, w) {
+  return [[0, 7, "bad", .06], [7, 8.5, "warn", .12], [8.5, 9.5, "ok", .12], [9.5, 10, "azul", .16]]
+    .map(([de, ate, f, op]) => `<rect x="${x}" y="${Y(ate)}" width="${w}" height="${Y(de) - Y(ate)}" fill="${COR_FAIXA[f]}" opacity="${op}"/>`).join("");
+}
 function graficoTempo(series, { altura = 260, meta = 8.5, compacto = false } = {}) {
   const W = compacto ? 420 : 760, H = altura, L = 30, R = compacto ? 10 : 70, T = 14, B = 26;
   const todos = series.flatMap(s => s.pts.map(p => p.x)).sort();
@@ -1074,7 +1081,7 @@ function graficoTempo(series, { altura = 260, meta = 8.5, compacto = false } = {
   const t0 = new Date(addDias(todos[0], -2) + "T12:00:00").getTime(), t1 = new Date(addDias(todos[todos.length - 1], 2) + "T12:00:00").getTime();
   const X = iso => L + (new Date(iso + "T12:00:00").getTime() - t0) / Math.max(1, t1 - t0) * (W - L - R);
   const Y = v => T + (1 - v / 10) * (H - T - B);
-  let g = `<rect x="${L}" y="${Y(7)}" width="${W - L - R}" height="${Y(0) - Y(7)}" fill="var(--bad)" opacity=".06"/>`;
+  let g = fundoFaixas(Y, L, W - L - R);
   [0, 2, 4, 6, 8, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="var(--sun)" stroke-dasharray="6 4" stroke-width="1.5"/>${compacto ? "" : `<text x="${W - R + 4}" y="${Y(meta) + 4}" class="ax">meta 8,5</text>`}`;
   const nt = compacto ? 3 : 6;
@@ -1221,7 +1228,7 @@ function graficoHistoria(grupos, { meta = 8.5 } = {}) {
   if (!S.length) return `<p class="muted small" style="margin:8px 0">Sem notas ainda.</p>`;
   const W = 760, H = 290, L = 30, R = 64, T = 22, B = 40, ng = grupos.length;
   const Y = v => T + (1 - v / 10) * (H - T - B), passo = (W - L - R) / S.length, bw = Math.min(46, passo * .8 / ng);
-  let g = `<rect x="${L}" y="${Y(7)}" width="${W - L - R}" height="${Y(0) - Y(7)}" fill="var(--bad)" opacity=".05"/>`;
+  let g = fundoFaixas(Y, L, W - L - R);
   [0, 5, 7, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
   g += `<text x="${W - R + 6}" y="${Y(7) + 4}" class="ax">7 mínimo</text>`;
   S.forEach((w, i) => {
@@ -1247,7 +1254,7 @@ function manchete(grupos, meta = 8.5) {
     const u = ws[ws.length - 1], a = ws[ws.length - 2], m = u.por[gi].m, lugar = g.nome === "Escola" ? "na escola" : "em casa";
     const quando = u.s === segundaDe(hoje()) ? "Nesta semana" : `Na semana de ${dataBR(u.s).slice(0, 5)}`;
     const comp = a ? (m > a.por[gi].m + .2 ? `, subiu de ${fmtN(a.por[gi].m)}` : m < a.por[gi].m - .2 ? `, caiu de ${fmtN(a.por[gi].m)}` : ", igual à semana anterior") : "";
-    const est = m >= meta ? "na meta" : m >= 7 ? "perto da meta" : "abaixo de 7: hora de reforçar";
+    const est = m >= 9.5 ? "excelente, na faixa azul" : m >= meta ? "na meta" : m >= 7 ? "perto da meta" : "abaixo de 7: hora de reforçar";
     return `${quando}, ${lugar}: <b>${fmtN(m)}</b> (${est}${comp})`;
   }).filter(Boolean);
   return frases.length ? frases.join(". ") + "." : "Minhas notas por semana";
@@ -3111,7 +3118,7 @@ function statusMateria(ps) {
   const ult = ps.slice().sort((a, b) => a.data.localeCompare(b.data)).slice(-4);
   if (!ult.length) return null;
   const m = ult.reduce((s, p) => s + p.nota, 0) / ult.length;
-  return { media: m, chip: m >= 8.5 ? ["ok", "no alvo"] : m >= 7 ? ["warn", "atenção"] : ["bad", "reforço"] };
+  return { media: m, chip: [faixaNota(m), { azul: "excelente", ok: "no alvo", warn: "atenção", bad: "reforço" }[faixaNota(m)]] };
 }
 function adGeral(d) {
   const P = pontosSerie(d);

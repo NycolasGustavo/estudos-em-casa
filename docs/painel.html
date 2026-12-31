@@ -13,7 +13,7 @@
   color-scheme:light;
   --bg:#F5F6FA; --surface:#FFFFFF; --side:#FFFFFF; --ink:#1C2140; --muted:#5E6483; --line:#DFE2EC;
   --accent:#2F55C9; --accent-soft:#E6ECFB; --mark:#F5D547;
-  --good:#1E8A5A; --warn:#B7791F; --bad:#C2413A; --black:#2A2A2A;
+  --top:#1F6FD1; --good:#1E8A5A; --warn:#B7791F; --bad:#C2413A; --black:#2A2A2A;
   --good-s:#E3F4EA; --warn-s:#FBF1D4; --bad-s:#FBE3E1; --black-s:#E7E7E7;
   --prova:#2F55C9; --escola:#7C93D9; --casa:#1E8A5A; --casa-p:#D2632A; --video:#B8860B; --outros:#9AA3B5;
   --display:"Bricolage Grotesque", "Figtree", system-ui, sans-serif;
@@ -23,7 +23,7 @@
 @media (prefers-color-scheme: dark){:root{
   --bg:#12152A; --surface:#1B1F38; --side:#1B1F38; --ink:#E9EBF5; --muted:#A3A8C4; --line:#2E3354;
   --accent:#8AA6FF; --accent-soft:#25305C; --mark:#E8C93A;
-  --good:#4CC28A; --warn:#E3A84A; --bad:#F07A72; --black:#C9CBD6;
+  --top:#6FB1FF; --good:#4CC28A; --warn:#E3A84A; --bad:#F07A72; --black:#C9CBD6;
   --good-s:#173A2A; --warn-s:#3D3216; --bad-s:#43211F; --black-s:#2C2F45;
   --prova:#8AA6FF; --escola:#A9B8F0; --casa:#4CC28A; --casa-p:#F0965A; --video:#E3B84A; --outros:#6E7598; color-scheme:dark}}
 *{box-sizing:border-box}
@@ -74,7 +74,7 @@ h3{font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
-.pill.good{color:var(--good)} .pill.warn{color:var(--warn)} .pill.bad{color:var(--bad)} .pill.na{color:var(--muted)}
+.pill.azul{color:var(--top)} .pill.good{color:var(--good)} .pill.warn{color:var(--warn)} .pill.bad{color:var(--bad)} .pill.na{color:var(--muted)}
 .vc-lista{display:flex;flex-direction:column;gap:8px}
 .vc-row{display:flex;justify-content:space-between;align-items:center;gap:14px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
 .vc-row.sim{border-color:var(--good);background:var(--good-s)}.vc-row.nao{border-color:var(--bad);background:var(--bad-s)}
@@ -176,7 +176,7 @@ table.pv tr.arq td{opacity:.55}
 .nota-c{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
 .nota-c b{font-family:var(--display);font-size:22px;line-height:1}
 .nota-c small{font-size:12px;color:var(--muted);white-space:nowrap}
-.n-good{color:var(--good)}.n-warn{color:var(--warn)}.n-bad{color:var(--bad)}
+.n-azul{color:var(--top)}.n-good{color:var(--good)}.n-warn{color:var(--warn)}.n-bad{color:var(--bad)}
 .rapido{display:inline-block;font-size:11.5px;font-weight:700;color:var(--warn);background:var(--warn-s);border-radius:6px;padding:1px 6px;margin-top:3px;white-space:nowrap}
 .pv-acoes{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
 .btn.sec{background:var(--accent-soft);color:var(--accent);padding:6px 11px;font-size:13px}
@@ -274,6 +274,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
         <span style="--sw:var(--escola)">Escola · tarefas e trabalhos</span>
         <span style="--sw:var(--casa-p)">Casa · provas e simulados</span>
         <span style="--sw:var(--casa)">Casa · atividades e treinos</span>
+        <span style="--sw:var(--top)">9,5 a 10 excelente</span>
         <span class="dash" style="--sw:var(--good)">8,5 meta</span>
         <span class="dash" style="--sw:var(--bad)">7,0 mínimo</span>
       </div>
@@ -488,7 +489,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
   function isoWeek(iso){ const d=new Date(iso+"T12:00:00Z"); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day+3); const y=d.getUTCFullYear(); const f=new Date(Date.UTC(y,0,4)); return {y, w:1+Math.round(((d-f)/864e5-3+((f.getUTCDay()+6)%7))/7)}; }
   function mondayOf(iso){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.toISOString().slice(0,10); }
   function setMsg(id,t,ok){ const m=$(id); m.textContent=t; m.className="msg "+(ok?"ok":"err"); if(ok) setTimeout(()=>{ if(m.textContent===t) m.textContent=""; },2500); }
-  function status(v){ if(v==null) return '<span class="pill na">sem dado</span>'; return v>=8.5?'<span class="pill good">no alvo</span>':v>=7?'<span class="pill warn">atenção</span>':'<span class="pill bad">reforço</span>'; }
+  function status(v){ if(v==null) return '<span class="pill na">sem dado</span>'; return v>=9.5?'<span class="pill azul">excelente</span>':v>=8.5?'<span class="pill good">no alvo</span>':v>=7?'<span class="pill warn">atenção</span>':'<span class="pill bad">reforço</span>'; }
   const delBtn = (col,id) => `<button class="btn ghost" data-del="${col}" data-id="${esc(id)}">Excluir</button>`;
 
   // normaliza registro de avaliação
@@ -513,11 +514,13 @@ tr.det td{background:var(--bg);padding:12px 14px}
   function defaults(){ $("r-data").value=hoje(); $("d-data").value=hoje(); $("q-data").value=hoje(); $("n-ano").value=anoAtual; }
   defaults();
 
+  // Fundo com as faixas de nota: vermelho < 7 · amarelo 7 a 8,4 · verde 8,5 a 9,4 · azul 9,5 a 10
+  function fundoFaixas(Y,x,w){ return [[0,7,"bad",.05],[7,8.5,"warn",.12],[8.5,9.5,"good",.12],[9.5,10,"top",.18]].map(([de,ate,c,o])=>`<rect x="${x}" y="${Y(ate)}" width="${w}" height="${Y(de)-Y(ate)}" fill="var(--${c})" opacity="${o}"/>`).join(""); }
   // ---------- gráfico da matéria (semanas do ano) ----------
   function chartMateria(el, rs, year){
     const W=760,H=300,L=36,R=16,T=14,B=34;
     const X = w => L+(w-1)/52*(W-L-R), Y = v => T+(1-v/10)*(H-T-B);
-    let g="";
+    let g=fundoFaixas(Y,L,W-L-R);
     for(const v of [0,2,4,6,8,10]) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`;
     g+=`<line x1="${L}" x2="${W-R}" y1="${Y(8.5)}" y2="${Y(8.5)}" stroke="var(--good)" stroke-dasharray="5 4" stroke-width="1.2"/>`;
     g+=`<line x1="${L}" x2="${W-R}" y1="${Y(7)}" y2="${Y(7)}" stroke="var(--bad)" stroke-dasharray="5 4" stroke-width="1.2"/>`;
@@ -590,7 +593,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
     const W=760,H=300,L=36,R=16,T=14,B=34;
     const t0=new Date(Math.min(new Date(pts[0].data+"T12:00:00").getTime(), new Date(diasAtras(28)+"T12:00:00").getTime())), t1=new Date(hoje()+"T12:00:00");
     const X=iso=>L+(new Date(iso+"T12:00:00")-t0)/Math.max(1,t1-t0)*(W-L-R), Y=v=>T+(1-v/10)*(H-T-B);
-    let g="";
+    let g=fundoFaixas(Y,L,W-L-R);
     for(const v of [0,2,4,6,8,10]) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`;
     g+=`<line x1="${L}" x2="${W-R}" y1="${Y(8.5)}" y2="${Y(8.5)}" stroke="var(--good)" stroke-dasharray="5 4" stroke-width="1.2"/><line x1="${L}" x2="${W-R}" y1="${Y(7)}" y2="${Y(7)}" stroke="var(--bad)" stroke-dasharray="5 4" stroke-width="1.2"/>`;
     const nt=6; for(let i=0;i<=nt;i++){ const d=new Date(t0.getTime()+(t1-t0)*i/nt).toISOString().slice(0,10); g+=`<text x="${X(d)}" y="${H-12}" font-size="11" fill="var(--muted)" text-anchor="middle">${d.slice(8)}/${d.slice(5,7)}</text>`; }
@@ -892,7 +895,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
   // ---------- aba Provas em casa ----------
   const CAT = {prova:["Prova","nota"], simulado:["Simulado","nota"], atividade:["Atividade","treino"], reforco:["Reforço","treino"], revisao:["Revisão","treino"], aquecimento:["Aquecimento","treino"]};
   const catDe = t => CAT[t] || ["Atividade","treino"];
-  const clsN = v => v>=8.5?"n-good":v>=7?"n-warn":"n-bad";
+  const clsN = v => v>=9.5?"n-azul":v>=8.5?"n-good":v>=7?"n-warn":"n-bad";
   let pvFiltro="todas", pvMat="Todas"; const pvAbertas=new Set(), pvDet={};
   function linhasProvas(){
     const h=hoje(), tt=extra.tentativas||[];
