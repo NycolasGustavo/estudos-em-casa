@@ -6,7 +6,13 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = n => (Math.round(Number(n) * 10) / 10).toFixed(1).replace(".", ",");
-const clsNota = n => n >= 8.5 ? "s-ok" : n >= 7 ? "s-warn" : "s-bad";
+// Faixas de nota (2027): azul 9,5 a 10 · verde 8,5 a 9,4 · amarelo 7,0 a 8,4 · vermelho abaixo de 7
+const faixaNota = n => n >= 9.5 ? "azul" : n >= 8.5 ? "ok" : n >= 7 ? "warn" : "bad";
+// as cores de nota ficam só com os adultos; para ela a nota vem com um nome ("Na meta", "Quase lá")
+const semCorDeNota = () => !!(sess && sess.papel !== "adulto");
+const clsNota = n => semCorDeNota() ? "s-neutra" : "s-" + faixaNota(n);
+const nomeNota = n => window.VIDA ? VIDA.nomeNota(n) : "";
+const COR_FAIXA = { azul: "var(--top)", ok: "var(--ok)", warn: "var(--sun)", bad: "var(--bad)" };
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const dataBR = s => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).split("-"); return d ? `${d}/${m}` : s; };
 const store = {
@@ -166,7 +172,7 @@ function semanaISO(s) {
 }
 function anel(n) {
   const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, n / 10));
-  const cor = n >= 8.5 ? "var(--ok)" : n >= 7 ? "var(--sun)" : "var(--bad)";
+  const cor = semCorDeNota() ? "var(--accent)" : COR_FAIXA[faixaNota(n)];
   return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="65" cy="65" r="${r}" fill="none" stroke="${cor}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 65 65)"/><text x="65" y="75" text-anchor="middle" font-family="Bricolage Grotesque, Figtree, sans-serif" font-size="32" font-weight="600" fill="currentColor">${fmtN(n)}</text></svg>`;
 }
 
@@ -228,9 +234,15 @@ function falar(texto, lang = "pt-BR") {
 }
 function pararFala() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } }
 
+/* escola em 2027: férias até 10/02 e aulas de manhã a partir de 11/02 */
+const FIM_AULAS_2026 = "2026-12-19", VOLTA_AULAS = "2027-02-11";
+const gradeDe = iso => iso < FIM_AULAS_2026 ? (AULAS[new Date(iso + "T12:00:00").getDay()] || []) : iso < VOLTA_AULAS ? [] : ((((cache.aluna || {}).vida || {}).grade || {})[new Date(iso + "T12:00:00").getDay()] || []);
 /* widget da aula de hoje */
 function infoAula(agora = new Date()) {
-  const dia = agora.getDay(), iso = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10), aulas = ehFeriado(iso) ? null : AULAS[dia];
+  const iso = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (iso >= FIM_AULAS_2026) { const fds = agora.getDay() % 6 === 0, folga = iso < VOLTA_AULAS || fds || ehFeriado(iso);
+    return { titulo: iso < VOLTA_AULAS ? "Férias" : folga ? "Sem aula hoje" : gradeDe(iso).join(" e ") || "Aula de manhã", linha: iso < VOLTA_AULAS ? "As aulas voltam em 11/02" : folga ? "Aproveite o dia" : "Escola de manhã", estado: "folga", aulas: [] }; }
+  const dia = agora.getDay(), aulas = ehFeriado(iso) ? null : AULAS[dia];
   const min = agora.getHours() * 60 + agora.getMinutes(), ini = 13 * 60 + 15, fim = 17 * 60 + 15;
   if (!aulas) {
     let d = new Date(agora); do { d.setDate(d.getDate() + 1); } while (!AULAS[d.getDay()]);
@@ -244,6 +256,7 @@ function infoAula(agora = new Date()) {
   return { titulo: aulas.join(" e "), linha, estado, aulas };
 }
 function widgetAula() {
+  if (window.VIDA && VIDA.ativa(cache.aluna)) return VIDA.relogio();
   const a = infoAula();
   return `<div class="aula-w ${a.estado}" id="aula-w" tabindex="0">${ico("escola", 26)}<div><span class="aw-k">${a.estado === "folga" ? "Escola" : "Aula de hoje · 13:15 às 17:15"}</span><b>${esc(a.titulo)}</b><span class="aw-l">${esc(a.linha)}</span></div>
     <div class="aw-tip" role="tooltip"><b>${DIAS[new Date().getDay()]}</b>${a.aulas.length ? a.aulas.map(x => `<div>${esc(x)}</div>`).join("") + "<div class='muted small'>13:15 às 17:15</div>" : `<div class="muted small">${esc(a.linha)}</div>`}</div></div>`;
@@ -266,7 +279,7 @@ function cartaoNota(n) {
   const corpo = `<div class="mundo" style="--w:${m.cor}">${ico(m.ico, 26)}<b>${m.nome}</b></div>
     <div class="nc-l"><div class="row" style="gap:6px"><span class="mchip" style="--mc:${corMat(n.materia)}">${esc(n.materia)}</span><span class="tam ${n.grande ? "g" : "p"}">${n.grande ? "Avaliação grande" : "Atividade pequena"}</span></div>
     <b class="nc-t">${esc(n.titulo || tipoCurto(n.tipo))}</b><span class="muted small">${tipoCurto(n.tipo)} · ${dataBR(n.data)}${n.total ? ` · ${n.acertos} de ${n.total}` : ""}</span>${n.comentario ? `<span class="small nc-c">“${esc(n.comentario)}”</span>` : ""}</div>
-    <span class="score ${clsNota(n.nota)}">${fmtN(n.nota)}</span>`;
+    <span class="score ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`;
   return n.tentativa ? `<a class="ncard" style="--w:${m.cor}" href="#/resultado/${encodeURIComponent(n.tentativa)}">${corpo}</a>` : `<div class="ncard" style="--w:${m.cor}">${corpo}</div>`;
 }
 function cartaoProva(p) {
@@ -337,7 +350,7 @@ function acaoItem(d, it) {
   if (it.acao === "pausa") return `<a class="btn" href="#/pausa/${encodeURIComponent(it.id)}">Fazer a pausa</a>`;
   if (it.acao === "conversa") {
     if (sess.papel === "adulto") return `<span class="trava">A conversa aparece no painel</span>`;
-    if (new Date().getHours() < ABRE_CONVERSA) return `<span class="trava">${ico("cadeado", 18)} Abre às ${ABRE_CONVERSA}h</span>`;
+    if (new Date().getHours() < horaConversa(d)) return `<span class="trava">${ico("cadeado", 18)} Abre às ${horaConversa(d)}h</span>`;
     return `<a class="btn" href="#/conversa/${encodeURIComponent(it.id)}">${ico("som", 18)} Conversar</a>`;
   }
   if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap"><a class="btn" href="#/meensina/${encodeURIComponent(it.id)}">${ico("som", 18)} ${sess.papel === "adulto" ? "Testar" : "Explicar"}</a>${sess.papel !== "adulto" ? `<a class="muted small" href="#/ensina?item=${encodeURIComponent(it.id)}">ou gravar vídeo</a>` : ""}</span>`;
@@ -352,7 +365,7 @@ function linhaItem(d, dia, it, i, ativo, depoisPausa) {
   if (st === "feito") botao = `<span class="feito">${ico("check", 18)} Feito</span>`;
   else if (travaReq && st !== "bloqueado") botao = `<span class="trava">${ico("cadeado", 18)} Abre quando você passar do nível anterior</span>`;
   else if (st === "bloqueado") botao = `<span class="trava">${ico("cadeado", 18)} Abre ${DCURTO[diaSem(dia)].toLowerCase()} ${dataBR(dia)}</span>`;
-  else if (it.acao === "conversa" && st === "atrasado") botao = `<span class="trava">Não foi feita</span>`;
+  else if (it.acao === "conversa" && st === "atrasado") botao = `<span class="trava">Já passou</span>`;
   else if (depoisPausa) botao = `<span class="trava">${ico("cadeado", 18)} Depois da pausa</span>`;
   else botao = acaoItem(d, it);
   return `<div class="item ${st === "feito" ? "ok" : ""} ${st === "bloqueado" ? "lock" : ""} ${ativo ? "ativo" : ""}"><div class="inum">${st === "feito" ? ico("check", 20) : st === "bloqueado" ? ico("cadeado", 18) : i + 1}</div>
@@ -385,13 +398,16 @@ function bauPronto(d, dia) {
   return p.itens.filter(it => !foraManha(it)).every(it => itemFeito(d, p, it) || descartado(d, it));
 }
 const ABRE_CONVERSA = 17;
+const horaConversa = d => window.VIDA && d && VIDA.ativa(d) ? Math.ceil(parseFloat(String(d.vida.conversaHora || "14:00").replace(":", ".")) ) : ABRE_CONVERSA;
 function itensDoDia(d, dia) {
   const p = d.plano.find(x => x._id === dia); const its = p && p.itens ? p.itens.slice() : [];
   const h = d.hoje || hoje();
   // conversa da escola: todo dia de aula (seg a sex) com plano, abre às 17h
   const ds = diaSem(dia);
   const fer = emFerias(d, dia) && its.length;
-  if (its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa") && !(fer && feriasCfg(d).semConversa)) {
+  const vida = !!(window.VIDA && VIDA.ativa(d, dia)), aulaVida = vida && VIDA.temAula(d, dia);
+  if (aulaVida && !its.some(it => it.acao === "conversa")) its.unshift({ id: dia + "-conversa", acao: "conversa", momento: "conversa", minutos: 5, titulo: "Como foi a escola hoje?", descricao: "Conte o que você aprendeu na aula. São no máximo 5 perguntas." });
+  if (!vida && its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa") && !(fer && feriasCfg(d).semConversa)) {
     const conv = { id: dia + "-conversa", acao: "conversa", momento: "conversa", minutos: 7, titulo: "Como foi a escola hoje?", descricao: "Conte para a mini Isabella o que você aprendeu na aula. Pense antes de falar e responda em 2 ou 3 frases. Abre às 17h." };
     const im = its.findIndex(it => it.acao === "meensina");
     if (im >= 0) its.splice(im, 0, conv); else its.push(conv);
@@ -399,7 +415,7 @@ function itensDoDia(d, dia) {
   const tarde = () => { const i = its.findIndex(foraManha); return i < 0 ? its.length : i; };
   if (dia === h && its.length && ((d.erros && d.erros.devidos > 0) || d.feitos.includes(h + "-erros"))) {
     if (fer) its.splice(tarde(), 0, { id: h + "-erros", momento: "revanche", titulo: "Revanche", descricao: "Os erros desta ilha voltaram. Vença até 5 deles!", minutos: 5, acao: "erros", revanche: true });
-    else its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
+    else if (!vida || its.length < 3) its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
   }
   if (fer && !its.some(it => it.acao === "bau")) its.splice(tarde(), 0, { id: dia + "-bau", momento: "bau", titulo: "Abrir o baú do dia", descricao: "Termine as fases e o baú abre com uma surpresa.", minutos: 2, acao: "bau" });
   return its;
@@ -407,8 +423,10 @@ function itensDoDia(d, dia) {
 const descartado = (d, it) => { const a = (d.feitosInfo || {})["adiado-" + it.id]; return !!(a && a.acao === "descartar"); };
 function avaliacaoDe(d, dia) { return (d.diario || []).find(x => x.data === dia) || null; }
 // ok | falhou | pendente | neutro
+// nas férias o Me ensina não é opcional: o dia só fecha a chama com ele feito (a pergunta 💛 pode ser "prefiro não falar")
+const contaNaChama = (d, dia) => it => !foraManha(it) || (it.acao === "meensina" && emFerias(d, dia));
 function statusDia(d, dia) {
-  const h = d.hoje || hoje(), its = itensDoDia(d, dia).filter(it => !descartado(d, it) && !foraManha(it));
+  const h = d.hoje || hoje(), its = itensDoDia(d, dia).filter(it => !descartado(d, it) && contaNaChama(d, dia)(it));
   const av = avaliacaoDe(d, dia);
   if (!its.length || (av && av.folga) || pausaDe(d, dia)) return "neutro"; // pausa das férias: a chama fica congelada
   const ok = its.every(it => { const f = dataFeito(d, it); return f && f <= dia; });
@@ -945,6 +963,7 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
 
 /* ---------- Hoje ---------- */
 function abaHoje(d) {
+  const nova = window.VIDA && VIDA.ativa(d) ? seguro(() => VIDA.home(d)) : ""; if (nova) return nova; // se a tela nova falhar, a antiga continua
   const h = d.hoje || hoje();
   const plano0 = d.plano.find(p => p._id === h);
   const plano = plano0 ? Object.assign({}, plano0, { itens: itensDoDia(d, h) }) : null;
@@ -992,7 +1011,7 @@ function minhaSemana(d) {
     const feitos = its.filter(it => itemFeito(d, p, it)).length;
     const lista = its.map(it => {
       const st = estadoItem(d, dia, it);
-      const ic = st === "feito" ? ico("check", 15) : st === "bloqueado" ? ico("cadeado", 14) : st === "atrasado" ? "!" : st === "descartado" ? "–" : "•";
+      const ic = st === "feito" ? ico("check", 15) : st === "bloqueado" ? ico("cadeado", 14) : st === "atrasado" ? (window.VIDA && VIDA.ativa(d) ? "·" : "!") : st === "descartado" ? "–" : "•";
       const tit = `<span class="si-ic">${ic}</span><span class="si-t">${esc(it.titulo)}</span>`;
       const pode = (st === "hoje" || st === "atrasado") && (it.provaId || it.acao === "tabuada" || it.acao === "pare" || it.acao === "gravar" || it.acao === "ler" || (it.acao === "video" && it.yt));
       const href = it.provaId ? `#/prova/${encodeURIComponent(it.provaId)}` : it.acao === "video" ? urlVideo(it.yt, it.id) : it.acao === "tabuada" ? `#/tabuada/${encodeURIComponent(it.id)}` : it.acao === "pare" ? `#/pare/${encodeURIComponent(it.id)}` : urlLer(it);
@@ -1029,7 +1048,7 @@ function cadernoAgenda(d) {
     return `<li class="cd-i t-${f.tinta}"><span class="cd-txt">${f.html}</span>${a.confirmado ? `<span class="cd-visto" title="Um adulto já viu">visto</span>` : `<span class="cd-esp" title="Esperando um adulto ver">aguardando visto</span>`}${pode ? `<button class="cd-apagar" data-agdel="${esc(a.id)}" title="Apagar esta anotação">apagar</button>` : ""}</li>`; };
   const dia = (dt, itens, ativa) => `<div class="cd-dia ${ativa ? "" : "passou"}"><div class="cd-data"><b>${dt.slice(8, 10)}</b><span>${DCURTO[diaSem(dt)].toLowerCase()}</span></div><div class="cd-corpo"><span class="cd-quando">${ativa ? quando(diasAte(dt)) : "já passou"}</span><ul>${itens.map(a => entrada(a, ativa)).join("")}</ul></div></div>`;
   const mes = MESES[+h.slice(5, 7) - 1];
-  return `<aside class="caderno"><div class="cad-capa"><span class="cad-etq">Minha agenda · 4º ano</span></div><div class="cad-espiral" aria-hidden="true"></div>
+  return `<aside class="caderno"><div class="cad-capa"><span class="cad-etq">Minha agenda · ${h < "2027-01-01" ? "4º" : "5º"} ano</span></div><div class="cad-espiral" aria-hidden="true"></div>
     <div class="cad-folha">
       <div class="cad-mes">${mes} <small>${h.slice(0, 4)}</small></div>
       ${Object.keys(porDia).sort().map(dt => dia(dt, porDia[dt], true)).join("") || `<p class="cad-vazio">Nada anotado ainda. Ouviu a professora falar de prova, trabalho, dever ou recado? Escreva aqui embaixo!</p>`}
@@ -1049,22 +1068,28 @@ function abaAulas(d) {
   const dias = [0, 1, 2, 3, 4].map(i => addDias(ini, i));
   const rot = (m, t, s) => `<div class="ag-rot" style="--w:${m === "casa" ? "var(--casa)" : "var(--escola)"}">${ico(m, 20)}<b>${t}</b>${s ? `<span>${s}</span>` : ""}</div>`;
   const head = dias.map(x => `<div class="ag-head ${x === h ? "hoje" : ""}"><b>${DIAS[diaSem(x)]}</b><span>${dataBR(x)}${x === h ? " · hoje" : ""}</span></div>`).join("");
-  const aulas = dias.map(x => `<div class="ag-cel ${x === h ? "hoje" : ""}">${AULAS[diaSem(x)].map(a => `<div class="gaula" style="--mc:${corMat(a.split(" ")[0])}">${esc(a)}</div>`).join("")}</div>`).join("");
-  const provas = dias.map(x => { const ag = d.agenda.filter(a => a.data === x); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${ag.map(a => `<div class="ag-ev" style="--mc:${corMat(a.materia)}"><b>${esc(a.tipo)}</b><span>${esc(a.materia)}</span>${a.conteudo ? `<small>${esc(a.conteudo)}</small>` : ""}</div>`).join("") || `<span class="vazio">—</span>`}</div>`; }).join("");
+  const aulas = dias.map(x => `<div class="ag-cel ${x === h ? "hoje" : ""}">${gradeDe(x).map(a => `<div class="gaula" style="--mc:${corMat(a.split(" ")[0])}">${esc(a)}</div>`).join("")}</div>`).join("");
+  const evs = x => (d.eventos && window.VIDA && VIDA.ativa(d) ? VIDA.eventosEm(Object.assign({}, d, { agenda: [] }), x) : []).map(e => ({ tipo: e.titulo, materia: e.hora || e.tipo || "", conteudo: e.levar ? "Levar: " + e.levar : "" }));
+  const provas = dias.map(x => { const ag = d.agenda.filter(a => a.data === x); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${ag.concat(evs(x)).map(a => `<div class="ag-ev" style="--mc:${corMat(a.materia)}"><b>${esc(a.tipo)}</b><span>${esc(a.materia)}</span>${a.conteudo ? `<small>${esc(a.conteudo)}</small>` : ""}</div>`).join("") || `<span class="vazio">—</span>`}</div>`; }).join("");
   const nomeMom = it => MOMENTO[it.momento] ? MOMENTO[it.momento][0].split(" · ")[0] : (it.momento || "");
-  const casa = dias.map(x => { const its = d.plano.find(y => y._id === x) ? itensDoDia(d, x) : MANHA[diaSem(x)].map(([k, v]) => ({ titulo: v, momento: k })); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${its.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("")}</div>`; }).join("");
+  const casa = dias.map(x => { const its = d.plano.find(y => y._id === x) ? itensDoDia(d, x) : x >= FIM_AULAS_2026 ? [] : MANHA[diaSem(x)].map(([k, v]) => ({ titulo: v, momento: k })); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${its.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("")}</div>`; }).join("");
   const fds = [5, 6].map(i => addDias(ini, i)).map(x => { const p = d.plano.find(y => y._id === x); return `<div class="panel stack"><h3>${DIAS[diaSem(x)]} · ${dataBR(x)}</h3>${p ? p.itens.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("") : `<span class="muted">${diaSem(x) === 0 ? "Descanso. Só 10 minutos com um adulto para olhar a semana." : "Simulado ou prova e um pouco de livro."}</span>`}</div>`; }).join("");
   return `<div class="agenda-lay"><div class="stack">
-     <div class="row between"><p class="muted" style="margin:0">Escola à tarde, das <b>13:15 às 17:15</b>. De manhã, em casa, você estuda para chegar afiada.</p>${navSemana(ini)}</div>
+     <div class="row between"><p class="muted" style="margin:0">${dias[0] < FIM_AULAS_2026 ? "Escola à tarde, das <b>13:15 às 17:15</b>. De manhã, em casa, você estuda para chegar afiada." : dias[4] < VOLTA_AULAS ? "Férias! As aulas do 5º ano começam em <b>11/02</b>." : "Escola de manhã. À tarde, em casa: conversa da aula, dever e estudo."}</p>${navSemana(ini)}</div>
      <div class="agrid"><div></div>${head}
-       ${rot("escola", "Aulas", "13:15 às 17:15")}${aulas}
-       ${rot("escola", "Provas e trabalhos", "da sua agenda")}${provas}
-       ${rot("casa", "De manhã", "45 minutos")}${casa}</div>
+       ${rot("escola", "Aulas", dias[0] < FIM_AULAS_2026 ? "13:15 às 17:15" : "de manhã")}${aulas}
+       ${rot("escola", "Compromissos", "provas, trabalhos e calendário")}${provas}
+       ${rot("casa", "Estudo em casa", "até 45 minutos")}${casa}</div>
      <div class="grid2">${fds}</div></div>
    ${cadernoAgenda(d)}</div>`;
 }
 
 /* ---------- gráfico com datas no eixo x ---------- */
+function fundoFaixas(Y, x, w) {
+  if (semCorDeNota()) return "";
+  return [[0, 7, "bad", .06], [7, 8.5, "warn", .12], [8.5, 9.5, "ok", .12], [9.5, 10, "azul", .16]]
+    .map(([de, ate, f, op]) => `<rect x="${x}" y="${Y(ate)}" width="${w}" height="${Y(de) - Y(ate)}" fill="${COR_FAIXA[f]}" opacity="${op}"/>`).join("");
+}
 function graficoTempo(series, { altura = 260, meta = 8.5, compacto = false } = {}) {
   const W = compacto ? 420 : 760, H = altura, L = 30, R = compacto ? 10 : 70, T = 14, B = 26;
   const todos = series.flatMap(s => s.pts.map(p => p.x)).sort();
@@ -1072,7 +1097,7 @@ function graficoTempo(series, { altura = 260, meta = 8.5, compacto = false } = {
   const t0 = new Date(addDias(todos[0], -2) + "T12:00:00").getTime(), t1 = new Date(addDias(todos[todos.length - 1], 2) + "T12:00:00").getTime();
   const X = iso => L + (new Date(iso + "T12:00:00").getTime() - t0) / Math.max(1, t1 - t0) * (W - L - R);
   const Y = v => T + (1 - v / 10) * (H - T - B);
-  let g = `<rect x="${L}" y="${Y(7)}" width="${W - L - R}" height="${Y(0) - Y(7)}" fill="var(--bad)" opacity=".06"/>`;
+  let g = fundoFaixas(Y, L, W - L - R);
   [0, 2, 4, 6, 8, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="var(--sun)" stroke-dasharray="6 4" stroke-width="1.5"/>${compacto ? "" : `<text x="${W - R + 4}" y="${Y(meta) + 4}" class="ax">meta 8,5</text>`}`;
   const nt = compacto ? 3 : 6;
@@ -1219,7 +1244,7 @@ function graficoHistoria(grupos, { meta = 8.5 } = {}) {
   if (!S.length) return `<p class="muted small" style="margin:8px 0">Sem notas ainda.</p>`;
   const W = 760, H = 290, L = 30, R = 64, T = 22, B = 40, ng = grupos.length;
   const Y = v => T + (1 - v / 10) * (H - T - B), passo = (W - L - R) / S.length, bw = Math.min(46, passo * .8 / ng);
-  let g = `<rect x="${L}" y="${Y(7)}" width="${W - L - R}" height="${Y(0) - Y(7)}" fill="var(--bad)" opacity=".05"/>`;
+  let g = fundoFaixas(Y, L, W - L - R);
   [0, 5, 7, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
   g += `<text x="${W - R + 6}" y="${Y(7) + 4}" class="ax">7 mínimo</text>`;
   S.forEach((w, i) => {
@@ -1245,7 +1270,7 @@ function manchete(grupos, meta = 8.5) {
     const u = ws[ws.length - 1], a = ws[ws.length - 2], m = u.por[gi].m, lugar = g.nome === "Escola" ? "na escola" : "em casa";
     const quando = u.s === segundaDe(hoje()) ? "Nesta semana" : `Na semana de ${dataBR(u.s).slice(0, 5)}`;
     const comp = a ? (m > a.por[gi].m + .2 ? `, subiu de ${fmtN(a.por[gi].m)}` : m < a.por[gi].m - .2 ? `, caiu de ${fmtN(a.por[gi].m)}` : ", igual à semana anterior") : "";
-    const est = m >= meta ? "na meta" : m >= 7 ? "perto da meta" : "abaixo de 7: hora de reforçar";
+    const est = nomeNota(m).toLowerCase();
     return `${quando}, ${lugar}: <b>${fmtN(m)}</b> (${est}${comp})`;
   }).filter(Boolean);
   return frases.length ? frases.join(". ") + "." : "Minhas notas por semana";
@@ -1268,10 +1293,10 @@ function todasNotas(d) {
   return L.filter(n => !isNaN(n.nota)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
 }
 const SERIES_NOTA = [
-  { k: "escola-prova", origem: "escola", classe: "prova", nome: "Provas da escola", curto: "Provas escola", cor: "#2F55C9", tracejado: false, forma: "circulo" },
-  { k: "escola-atividade", origem: "escola", classe: "atividade", nome: "Atividades da escola", curto: "Ativ. escola", cor: "#2F55C9", tracejado: true, forma: "quadrado" },
-  { k: "casa-prova", origem: "casa", classe: "prova", nome: "Provas e simulados de casa", curto: "Provas casa", cor: "#1E8A5A", tracejado: false, forma: "circulo" },
-  { k: "casa-atividade", origem: "casa", classe: "atividade", nome: "Atividades de casa", curto: "Ativ. casa", cor: "#1E8A5A", tracejado: true, forma: "quadrado" }
+  { k: "escola-prova", origem: "escola", classe: "prova", nome: "Provas da escola", curto: "Provas escola", cor: "var(--n-escola)", tracejado: false, forma: "circulo" },
+  { k: "escola-atividade", origem: "escola", classe: "atividade", nome: "Atividades da escola", curto: "Ativ. escola", cor: "var(--n-escola)", tracejado: true, forma: "quadrado" },
+  { k: "casa-prova", origem: "casa", classe: "prova", nome: "Provas e simulados de casa", curto: "Provas casa", cor: "var(--n-casa)", tracejado: false, forma: "circulo" },
+  { k: "casa-atividade", origem: "casa", classe: "atividade", nome: "Atividades de casa", curto: "Ativ. casa", cor: "var(--n-casa)", tracejado: true, forma: "quadrado" }
 ];
 const amostra = s => `<svg width="34" height="12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" stroke="${s.cor}" stroke-width="2.5" ${s.tracejado ? 'stroke-dasharray="5 3"' : ""}/>${s.forma === "quadrado" ? `<rect x="13" y="2" width="8" height="8" rx="2" fill="${s.cor}"/>` : `<circle cx="17" cy="6" r="4" fill="${s.cor}"/>`}</svg>`;
 function abaNotas(d) {
@@ -1286,22 +1311,22 @@ function abaNotas(d) {
     const tend = u != null && ant != null ? (u > ant + .2 ? `<span class="tend up">▲ subiu</span>` : u < ant - .2 ? `<span class="tend down">▼ caiu</span>` : `<span class="tend">= igual</span>`) : "";
     return `<button class="ntile ${visivel(s) ? "on" : ""}" data-nver="${s.k}" style="--w:${s.cor}"><span class="nt-h">${amostra(s)}${s.nome}</span><b class="${m != null ? clsNota(m) : ""}">${m != null ? fmtN(m) : "–"}</b><span class="nt-r">${a.length} nota${a.length === 1 ? "" : "s"}${u != null ? ` · última ${fmtN(u)}` : ""} ${tend}</span></button>`;
   }).join("");
-  const grupos = [["escola", "Escola", "var(--escola)"], ["casa", "Casa", "var(--casa)"]].map(([o, nome, cor]) => ({ nome, cor,
+  const grupos = [["escola", "Escola", "var(--n-escola)"], ["casa", "Casa", "var(--n-casa)"]].map(([o, nome, cor]) => ({ nome, cor,
     pts: SERIES_NOTA.filter(s => s.origem === o && visivel(s)).flatMap(s => de(s).map(n => ({ x: n.data, y: n.nota, prova: s.classe === "prova", rotulo: n.titulo || n.tipo }))) }));
   const barras = [...new Set(notas.map(n => n.materia))].map(m => {
     const e = med(notas.filter(n => n.materia === m && n.origem === "escola")), c = med(notas.filter(n => n.materia === m && n.origem === "casa"));
     const bar = (v, cor, rot) => `<div class="mb-l"><span>${rot}</span><div class="mb-t"><i style="width:${v != null ? v * 10 : 0}%;background:${cor}"></i><em style="left:85%"></em></div><b>${v != null ? fmtN(v) : "–"}</b></div>`;
-    return `<div class="mb"><b style="color:${corMat(m)}">${esc(m)}</b>${bar(e, "#2F55C9", "Escola")}${bar(c, "#1E8A5A", "Casa")}</div>`;
+    return `<div class="mb"><b style="color:${corMat(m)}">${esc(m)}</b>${bar(e, "var(--n-escola)", "Escola")}${bar(c, "var(--n-casa)", "Casa")}</div>`;
   }).join("") || `<p class="muted small">Sem notas ainda.</p>`;
   const VER = [["todas", "Todas"], ["prova", "Só provas"], ["atividade", "Só atividades"], ["escola", "Só escola"], ["casa", "Só casa"]];
-  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted small">Notas de 0 a 10 · meta 8,5 · abaixo de 7 = hora de reforçar</span></div>
+  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted small">Notas de 0 a 10 · meta 8,5</span></div>
    <div class="ntiles">${tiles}</div>
    <div class="notas-grid"><section class="panel stack"><div class="row between"><span class="muted small" style="font-weight:700;letter-spacing:.02em">MINHAS NOTAS SEMANA A SEMANA</span><div class="seg">${VER.map(([k, t]) => `<button data-nver="${k}" class="${notasVer === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
       <h3 style="margin:0;line-height:1.3">${manchete(grupos)}</h3>
-      <div class="leg-sem"><span><i style="background:var(--escola)"></i>Escola</span><span><i style="background:var(--casa)"></i>Casa</span><span><i class="tr"></i>meta 8,5</span></div><p class="muted small" style="margin:0">Cada barra é a <b>média da semana</b>. Barra apagada = média abaixo de 7. Passe o dedo ou o mouse na barra para ver cada nota.</p>
-      ${graficoHistoria(grupos)}</section>
+      <div class="leg-sem"><span><i style="background:var(--n-escola)"></i>Escola</span><span><i style="background:var(--n-casa)"></i>Casa</span><span><i class="tr"></i>meta 8,5</span></div><p class="muted small" style="margin:0">Cada ponto é a <b>média da semana</b>. A linha mostra se você está subindo. Passe o dedo ou o mouse no ponto para ver.</p>
+      ${graficoTempo(grupos.map((g, i) => ({ nome: g.nome, curto: g.nome, cor: g.cor, forma: i ? "quadrado" : "circulo", pts: semanasDe([g], 14).map(w => ({ x: w.s, y: w.por[0].m, rotulo: "média da semana" })) })), { altura: 290 })}</section>
     <section class="panel stack"><h3>Média por matéria</h3><p class="muted small" style="margin:0">Todas as notas. A risquinha é a meta 8,5.</p>${barras}</section></div>
-   <section class="panel stack"><h3>Todas as notas</h3><div class="nlist">${notas.map(n => { const s = SERIES_NOTA.find(x => x.origem === n.origem && x.classe === n.classe); const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${amostra(s)} ${esc(n.materia)} · ${esc(n.tipo)}${n.classe === "prova" ? " · vale nota" : ""}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}</span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; }).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div></section>`;
+   <section class="panel stack"><h3>Todas as notas</h3><div class="nlist">${notas.map(n => { const s = SERIES_NOTA.find(x => x.origem === n.origem && x.classe === n.classe); const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--n-${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${amostra(s)} ${esc(n.materia)} · ${esc(n.tipo)}${n.classe === "prova" ? " · vale nota" : ""}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; }).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div></section>`;
 }
 
 /* ---------- recompensa da semana ---------- */
@@ -1315,8 +1340,21 @@ function cardEstrelas(d) {
 }
 const HUMORES = [["animada", "😄", "Animada"], ["bem", "🙂", "Bem"], ["maisoumenos", "😐", "Mais ou menos"], ["triste", "😟", "Triste ou preocupada"], ["irritada", "😠", "Irritada"]];
 let humorSel = null;
+// depois do termômetro: "quer me contar o motivo?" (opcional, com "agora não"). Vai para os adultos e para o Lumi.
+const MOTIVOS = [["familia", "👨‍👩‍👧 Família"], ["amigos", "🧒 Amigos"], ["brincar", "🎈 Brincadeira"], ["lua", "🐱 A Lua"], ["sono", "😴 Sono"], ["corpo", "🤒 Corpo (dor, fome)"], ["saudade", "🫂 Saudade"], ["medo", "😨 Medo"], ["estudos", "📚 Estudos"], ["outra", "💭 Outra coisa"]];
+let motivoSel = new Set();
+function cardMotivo(d) {
+  const h = d.humorHoje; if (!h || h.motivoVisto || sess.papel === "adulto") return "";
+  const bom = h.humor === "animada" || h.humor === "bem";
+  return `<section class="panel stack humor-c" id="motivo-c"><h3 style="margin:0">${bom ? "Que bom! O que deixou você assim?" : "Quer me contar o motivo?"}</h3>
+    <span class="muted small">Se quiser. Pode tocar em mais de um. O Nycolas e a Graziela leem, para cuidar de você.</span>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${MOTIVOS.map(([k, t]) => `<button type="button" class="ghost mini ${motivoSel.has(k) ? "sel" : ""}" data-motivo="${k}" aria-pressed="${motivoSel.has(k)}">${t}</button>`).join("")}</div>
+    <input id="motivo-txt" maxlength="400" placeholder="Se quiser, escreva aqui (opcional)">
+    <div class="row between"><button type="button" class="ghost" data-motivo-fim="nao">Agora não</button><button type="button" data-motivo-fim="ok">Pronto</button></div></section>`;
+}
 function cardHumor(d) {
-  if (d.humorHoje || sess.papel === "adulto") return "";
+  if (d.humorHoje) return cardMotivo(d);
+  if (sess.papel === "adulto") return "";
   return `<section class="panel stack humor-c"><h3 style="margin:0">Como você está chegando hoje?</h3>
     <div class="humor-ops">${HUMORES.map(([k, e, t]) => `<button type="button" class="humor-op ${humorSel === k ? "sel" : ""}" data-humor="${k}"><span>${e}</span><small>${t}</small></button>`).join("")}</div>
     ${humorSel ? `<span class="small">E a sua energia?</span><div class="row" style="gap:8px;flex-wrap:wrap">${[["cansada", "🪫 Cansada"], ["normal", "🔋 Normal"], ["eletrica", "⚡ Elétrica"]].map(([k, t]) => `<button type="button" class="ghost" data-energia="${k}">${t}</button>`).join("")}</div>` : ""}</section>`;
@@ -1524,15 +1562,25 @@ function ligarAluna(d) {
   const exec = async (acao, dados, msg, b) => { if (b) b.disabled = true; try { await api(acao, dados); toast(msg); render(); return true; } catch (e) { toast(e.message); if (b) b.disabled = false; return false; } };
   corpo.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (window.VIDA && VIDA.ativa(d) && VIDA.clique(b, d, () => { if (rota().slice(-1)[0] === undefined || rota().slice(-1)[0] === "hoje") corpo.innerHTML = abaHoje(d); })) return;
     if (b.dataset.dever) { return exec("deverFeito", { id: b.dataset.dever }, "Anotado! Um adulto vai conferir.", b); }
     if (b.dataset.resgPede) { resgArmado = b.dataset.resgPede; cache.aluna = d; corpo.innerHTML = abaBanco(d); return; }
     if (b.dataset.resgCancela) { resgArmado = null; corpo.innerHTML = abaBanco(d); return; }
     if (b.dataset.resg) { resgArmado = null; return exec("bancoResgatar", { item: b.dataset.resg }, "Pedido feito! Um adulto vai combinar a entrega.", b); }
     if (b.dataset.notaEnv) { return exec("notaEnviar", { materia: $("#nb-mat").value, tipo: $("#nb-tipo").value, titulo: $("#nb-tit").value, nota: $("#nb-nota").value, data: $("#nb-data").value }, "Enviada! Um adulto vai conferir.", b); }
     if (b.dataset.humor) { humorSel = b.dataset.humor; render(); return; }
+    if (b.dataset.motivo) { const k = b.dataset.motivo; motivoSel.has(k) ? motivoSel.delete(k) : motivoSel.add(k); b.classList.toggle("sel", motivoSel.has(k)); b.setAttribute("aria-pressed", motivoSel.has(k)); return; }
+    if (b.dataset.motivoFim) {
+      const nao = b.dataset.motivoFim === "nao", txt = (($("#motivo-txt") || {}).value || "").trim(); b.disabled = true;
+      api("humorMotivo", nao ? { agoraNao: true } : { motivos: [...motivoSel], texto: txt }).then(() => {
+        const contou = !nao && (motivoSel.size || txt); motivoSel = new Set(); cache.aluna = null; render();
+        toast(contou ? "Obrigada por me contar! 💛" : "Tudo bem!"); lumiEvento("humor"); // o Lumi acolhe uma vez, já sabendo o motivo
+      }).catch(err => { b.disabled = false; toast(err.message); });
+      return;
+    }
     if (b.dataset.energia) {
       const h = humorSel, en = b.dataset.energia; b.disabled = true;
-      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); lumiEvento("humor"); }).catch(err => toast(err.message));
+      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); }).catch(err => toast(err.message));
       if (h === "triste" || h === "irritada") { toast("Obrigada por contar. Antes de começar, 1 minuto de respiração."); respiracao(ok => salvarH(ok)); }
       else salvarH(false);
       return;
@@ -1655,11 +1703,13 @@ async function analisarConversaIA(dia) {
 function perguntasConversa(d, h) {
   const pers = d && d.conversaPerguntas && Array.isArray(d.conversaPerguntas.perguntas) ? d.conversaPerguntas.perguntas.filter(x => x && x.pergunta) : [];
   const extras = (d && Array.isArray(d.conversaExtras) ? d.conversaExtras : []).filter(x => x && x.pergunta).slice(0, 3).map(x => ({ pergunta: String(x.pergunta), materia: x.materia || "", tipo: x.tipo || "extra", dever: x.dever || "" }));
-  const junta = L => [L[0], ...extras, ...L.slice(1)].filter(Boolean).slice(0, 9);
+  // em 2027 a conversa tem no máximo 5 perguntas: abertura, uma pendência, as aulas e as duas do fim
+  const junta = L => h >= VOLTA_AULAS && L.length > 3 ? [L[0], ...extras.slice(0, 1), ...L.slice(1, -2)].slice(0, 3).concat(L.slice(-2)) : [L[0], ...extras, ...L.slice(1)].filter(Boolean).slice(0, 9);
   if (pers.length) return { lista: junta(pers.slice(0, 8).map(x => ({ pergunta: String(x.pergunta), materia: x.materia || "", tipo: x.tipo || "personalizada" }))), personalizadas: true };
-  const ds = diaSem(h), mats = (AULAS[ds] || []).filter(m => m !== "Disciplinar");
+  const grade = gradeDe(h), curto = h >= VOLTA_AULAS, mats = grade.filter(m => m !== "Disciplinar");
   const L = [{ tipo: "abertura", pergunta: "Oi! Como foi o seu dia na escola? Me conta qual foi a melhor parte." }];
-  if ((AULAS[ds] || []).includes("Disciplinar")) L.push({ tipo: "aula", materia: "Disciplinar", pergunta: "Na aula da professora regente, qual matéria vocês estudaram? O que ela ensinou? Me explica como se eu não soubesse." });
+  if (curto && !grade.length) L.push({ tipo: "aula", pergunta: "Escolha uma aula de hoje. O que a professora ensinou? Me explica como se eu não soubesse." });
+  if (grade.includes("Disciplinar")) L.push({ tipo: "aula", materia: "Disciplinar", pergunta: "Na aula da professora regente, qual matéria vocês estudaram? O que ela ensinou? Me explica como se eu não soubesse." });
   mats.forEach(m => {
     L.push({ tipo: "aula", materia: m, pergunta: `Na aula de ${m}, o que vocês fizeram hoje? Me explica como se eu não soubesse.` });
     if (m === "Matemática") L.push({ tipo: "detalhe", materia: m, pergunta: "Me diga uma conta que vocês fizeram, com os números (por exemplo: 36 × 27 = 972). Como se resolve?" });
@@ -1695,7 +1745,7 @@ async function telaConversa(itemId) {
   let d = null; try { d = cache.aluna || (cache.aluna = await api("inicioAluna")); } catch (e) { }
   const h = (d && d.hoje) || hoje();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const PENSE = 10, LIM = 60, MAX_SEG = 3;
+  const PENSE = 10, LIM = 60, MAX_SEG = h >= VOLTA_AULAS ? 0 : 3;
   const { lista, personalizadas } = perguntasConversa(d, h);
   const st = { i: -1, fase: "intro", fila: lista.slice(), resp: [], t0: Date.now(), faseT0: 0, texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, nSeg: 0, timer: null, salvo: false, qT0: 0 };
   const q = () => st.fila[st.i];
@@ -2094,6 +2144,7 @@ function lumiSilencio() {
 function textoVisivel(el) { return el ? String(el.innerText || "").replace(/\s+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500) : ""; }
 function agoraTexto(d) {
   try {
+    if (window.VIDA && VIDA.ativa(d)) { const s = VIDA.situacao(d, d.hoje); return s.atual ? `${s.atual.titulo} (${s.atual.hora})` : s.depois ? `tempo livre até ${s.depois.hora}, quando começa ${s.depois.titulo}` : "nada marcado até o fim do dia"; }
     const h = d.hoje || hoje(), seq = sequenciaDia(d, h), est = estudoFeito(d, h);
     const em = seq.find(s => s.r && s.r._ini && !s.r._feito); if (em) return "fazendo agora: " + em.r.titulo;
     const p = seq.find(s => s.estudo ? !est : !s.r._feito);
@@ -2144,7 +2195,8 @@ function lumiDockMonta() {
   el.innerHTML = `<div class="ld-painel" role="dialog" aria-label="Conversa com o Lumi" hidden>
       <div class="ld-top"><div><b>Lumi</b><span class="ld-st">Seu copiloto de estudos</span></div><button type="button" class="ld-icone ld-mudo" aria-label="Som do Lumi">${ICO_SOM(LD.mudo)}</button><button type="button" class="ld-icone ld-x" aria-label="Fechar">×</button></div>
       <div class="ld-msgs" aria-live="polite"></div>
-      <div class="ld-sug"><button type="button" data-sug="O que eu faço agora?">O que eu faço agora?</button><button type="button" data-sug="Me ajuda a pensar nesta atividade?">Me ajuda a pensar</button><button type="button" data-sug="Me conta uma curiosidade?">Uma curiosidade</button></div>
+      <div class="ld-aviso" hidden>Aqui você pode falar do que está sentindo. O Nycolas e a Graziela podem ler, para cuidar de você.</div>
+      <div class="ld-sug"><button type="button" data-assunto="ajuda" class="on">Me ajuda</button><button type="button" data-assunto="desabafo">Desabafo</button><button type="button" data-sug="O que eu faço agora?">O que eu faço agora?</button></div>
       <form class="ld-form"><button type="button" class="ld-mic" aria-label="Falar com o Lumi">${ICO_MIC}</button><input class="ld-in" maxlength="400" autocomplete="off" placeholder="Fale ou escreva para o Lumi"><button class="ld-env" aria-label="Enviar">${ICO_ENV}</button></form>
     </div>
     <div class="ld-bal" hidden><p></p><button type="button" class="ld-icone ld-balx" aria-label="Fechar">×</button></div>
@@ -2157,7 +2209,7 @@ function lumiDockMonta() {
   $(".ld-mudo", el).onclick = () => { LD.mudo = !LD.mudo; store.set("lumi-mudo", LD.mudo); $(".ld-mudo", el).innerHTML = ICO_SOM(LD.mudo); if (LD.mudo && LD.calar) LD.calar(); };
   $(".ld-mic", el).onclick = () => { if (LD.ouv) LD.ouv.parar(); else lumiOuvir(); };
   $(".ld-form", el).onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ""; lumiEnviar(t, { voz: false }); };
-  $(".ld-sug", el).onclick = e => { const b = e.target.closest("[data-sug]"); if (b) lumiEnviar(b.dataset.sug, { voz: false }); };
+  $(".ld-sug", el).onclick = e => { const as = e.target.closest("[data-assunto]"); if (as) return lumiAssunto(as.dataset.assunto); const b = e.target.closest("[data-sug]"); if (b) lumiEnviar(b.dataset.sug, { voz: false }); };
   $(".ld-bal", el).onclick = e => { if (e.target.closest(".ld-balx")) { $(".ld-bal", el).hidden = true; return; } abrePainel(); };
   $(".ld-msgs", el).onclick = e => { const a = e.target.closest("[data-ir]"); if (a) { fechaPainel(); location.hash = a.dataset.ir; } };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && LD.aberto) fechaPainel(); });
@@ -2165,6 +2217,14 @@ function lumiDockMonta() {
   function fechaPainel() { LD.aberto = false; painel.hidden = true; el.classList.remove("aberto"); if (LD.ouv) LD.ouv.cancelar(); LD.ouv = null; lumiEstado("oi"); }
   LD.abrePainel = abrePainel;
 }
+// "Me ajuda" (dúvidas) ou "Desabafo" (o Lumi só escuta e acolhe)
+function lumiAssunto(a) {
+  if (!LD.el) return; LD.assunto = a;
+  LD.el.querySelectorAll("[data-assunto]").forEach(b => b.classList.toggle("on", b.dataset.assunto === a));
+  $(".ld-aviso", LD.el).hidden = a !== "desabafo";
+  $(".ld-in", LD.el).placeholder = a === "desabafo" ? "Fale ou escreva o que está sentindo" : "Qual é a sua dúvida?";
+}
+function lumiAbrir(a) { lumiDockMonta(); LD.abrePainel(); lumiAssunto(a); $(".ld-in", LD.el).focus(); }
 function lumiEstado(s, st) {
   if (!LD.el) return;
   LD.orbe.estadoDe(s); LD.el.dataset.estado = s;
@@ -2206,7 +2266,7 @@ async function lumiEnviar(fala, { voz = false, gatilho = "" } = {}) {
   if (fala) lumiMsg("ela", fala);
   lumiEstado("pensando", "Pensando…");
   let r;
-  try { r = await chamaLumi({ acao: "conversar", fala, gatilho: gatilho || undefined, tela: lumiTela() }); }
+  try { r = await chamaLumi({ acao: "conversar", fala, gatilho: gatilho || undefined, assunto: LD.assunto === "desabafo" && fala ? "desabafo" : undefined, tela: lumiTela() }); }
   catch (e) {
     LD.ocupado = false; lumiEstado("preocupado", "Não consegui pensar agora");
     if (fala || LD.aberto) lumiMsg("lumi", e.message);
@@ -2277,8 +2337,8 @@ async function lumiRota(r) {
   const dia = hoje();
   if (!store.get("lumi-abrir-" + dia, false)) { store.set("lumi-abrir-" + dia, true); setTimeout(() => lumiGatilho("abrir"), 1500); return; }
   const d = cache.aluna;
-  const temConversa = d && (d.plano || []).some(p => p._id === dia && (p.itens || []).some(i => i.acao === "conversa"));
-  if (new Date().getHours() >= 17 && temConversa && !d.conversaHoje && !store.get("lumi-17h-" + dia, false)) { store.set("lumi-17h-" + dia, true); setTimeout(() => lumiGatilho("conversa"), 1500); }
+  const temConversa = d && (d.plano || []).some(p => p._id === dia && (p.itens || []).some(i => i.acao === "conversa")) || (d && window.VIDA && VIDA.ativa(d) && VIDA.temAula(d, dia));
+  if (new Date().getHours() >= horaConversa(d) && temConversa && !d.conversaHoje && !store.get("lumi-17h-" + dia, false)) { store.set("lumi-17h-" + dia, true); setTimeout(() => lumiGatilho("conversa"), 1500); }
 }
 
 /* ---------- Apresentação do Lumi (primeira vez): quem ele é, o que faz, teste do microfone e 4 perguntas ---------- */
@@ -2439,8 +2499,13 @@ async function telaMeEnsina(itemId) {
     corpo.innerHTML = `<a class="btn" href="${volta}">Voltar</a>`; return;
   }
   L.estado("oi");
-  // Me ensina da aula: uma pergunta aberta (ela conta o que aprendeu) e o Lumi pede outra explicação de uma parte
-  const perguntas = [{ n: 0, p: "O que você aprendeu na aula hoje?" }], feitas = {};
+  // Me ensina da aula: uma pergunta aberta (ela conta o que aprendeu) e o Lumi pede outra explicação de uma parte.
+  // Nas férias não tem aula: valem as perguntas do plano (explicar o jogo do dia, com nota, e a pergunta 💛, sem nota).
+  const plano = !!dados.ferias && (dados.perguntas || []).length > 0;
+  const perguntas = plano ? dados.perguntas : [{ n: 0, p: "O que você aprendeu na aula hoje?" }], feitas = plano ? (dados.feitas || {}) : {};
+  const modoQ = x => x && x.tipo === "coracao" ? "coracao" : plano ? "plano" : "aula";
+  const ehCor = () => modoQ(q()) === "coracao";
+  const pTxt = x => String(x.p || "").replace(/^💛\s*/, "");
   const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, ultFala: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
   const q = () => perguntas[st.i];
   const lim = () => (st.seg ? LIM_SEG : LIM);
@@ -2483,11 +2548,13 @@ async function telaMeEnsina(itemId) {
       L.diz(fraseFim()); return;
     }
     st.fase = "pergunta"; st.qT0 = Date.now(); desenha(); L.estado("oi");
-    L.diz(`<span class="lb-k">${perguntas.length > 1 ? `Pergunta ${i + 1} de ${perguntas.length}` : "Me ensina"}</span>${esc(q().p)}`, irPensar, `${i ? "Agora a próxima. " : ""}${q().p}`);
+    L.diz(`<span class="lb-k">${ehCor() ? "💛 Do coração" : perguntas.length > 1 ? `Pergunta ${i + 1} de ${perguntas.length}` : "Me ensina"}</span>${esc(pTxt(q()))}`, irPensar, `${ehCor() ? "Agora uma pergunta do coração. Não tem resposta certa. " : i ? "Agora a próxima. " : ""}${pTxt(q())}`);
   }
   function irPensar() {
     st.fase = "pensar"; st.faseT0 = Date.now(); desenha(); L.estado("pensando");
-    L.diz("Lembre da aula: o que a professora explicou? O que você aprendeu? Pense um pouquinho. Eu espero!", null, "Lembre da aula. Pode pensar, eu espero.");
+    if (ehCor()) L.diz("Pode pensar com calma. Se hoje você não quiser falar, tudo bem também.", null, "Pode pensar com calma. Se hoje você não quiser falar, tudo bem também.");
+    else if (plano) L.diz("Lembre do jogo de hoje. Explique como se eu não soubesse nada, com o porquê. Pense um pouquinho. Eu espero!", null, "Lembre do jogo de hoje. Pode pensar, eu espero.");
+    else L.diz("Lembre da aula: o que a professora explicou? O que você aprendeu? Pense um pouquinho. Eu espero!", null, "Lembre da aula. Pode pensar, eu espero.");
   }
   function irFalar() {
     st.texto = ""; st.interim = "";
@@ -2510,10 +2577,11 @@ async function telaMeEnsina(itemId) {
   }
   async function enviar() {
     const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
-    if (contaPalavras(texto) < 2) { L.boing(); L.diz("Explique com pelo menos uma frase, tá?"); return; }
+    if (contaPalavras(texto) < 2 && !ehCor()) { L.boing(); L.diz("Explique com pelo menos uma frase, tá?"); return; }
+    if (ehCor()) return coracao(texto, contaPalavras(texto) < 1);
     L.calar(); st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("pensando");
     L.diz("Hmm... deixa eu pensar na sua explicação.");
-    const corpoReq = { acao: "avaliar", modo: "aula", n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    const corpoReq = { acao: "avaliar", modo: modoQ(q()), n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
     if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
     try {
       const r = await chamaMeEnsina(corpoReq);
@@ -2536,22 +2604,37 @@ async function telaMeEnsina(itemId) {
     }
   }
   // ela disse que não sabe: o Lumi aceita, guarda a dúvida para os adultos e termina, sem nota e sem repetir
+  // pergunta 💛: sem nota. O Lumi acolhe numa frase; "prefiro não falar hoje" também vale
+  async function coracao(texto, pulou) {
+    pararRec(); L.calar(); st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("oi");
+    if (!pulou) L.diz("Obrigado por me contar.");
+    let r = null;
+    try { r = await chamaMeEnsina({ acao: "avaliar", modo: "coracao", n: q().n, fala: pulou ? "" : texto, pulou, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) }); }
+    catch (e) { st.erro = e.message; st.texto = texto; irRevisar(); L.diz(sess.papel === "adulto" ? "Algo deu errado. O motivo está aqui embaixo." : esc(e.message)); return; }
+    st.res[st.i] = { coracao: true, pulou, teste: !!r.teste, acolhimento: r.acolhimento };
+    if (!r.teste) cache.aluna = null;
+    st.fase = "resultado"; desenha(); L.estado("feliz");
+    L.diz(esc(r.acolhimento), null, r.acolhimento);
+  }
   async function naoSei() {
+    if (ehCor()) return coracao("", true);
     pararRec(); L.calar();
     const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
     st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("oi");
-    const corpoReq = { acao: "avaliar", modo: "aula", naoSei: true, n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    const corpoReq = { acao: "avaliar", modo: modoQ(q()), naoSei: true, n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
     if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
     let r = null;
     try { r = await chamaMeEnsina(corpoReq); } catch (e) { if (sess.papel === "adulto") toast(e.message); }
     st.res[st.i] = { naoSoube: true, teste: !!(r && r.teste), guardado: !!(r && r.gravado) };
     if (r && !r.teste) cache.aluna = null;
+    const fala = "Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!";
+    // no plano das férias ainda vem a pergunta 💛: segue para ela
+    if (plano && st.i + 1 < perguntas.length) { st.fase = "resultado"; desenha(); L.estado("oi"); L.diz(fala, null, fala); return; }
     st.fase = "fim"; desenha(); L.estado("feliz");
-    L.diz("Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!",
-      null, "Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!");
+    L.diz(fala, null, fala);
   }
   function fraseFim() {
-    const ns = st.res.filter(r => r && !r.naoSoube).map(r => r.nota);
+    const ns = st.res.filter(r => r && !r.naoSoube && !r.coracao).map(r => r.nota);
     return ns.length ? `Pronto! Você me ensinou ${ns.length === 1 ? "uma coisa" : (["", "", "duas", "três", "quatro", "cinco"][ns.length] || ns.length) + " coisas"} hoje. Ensinar é o melhor jeito de aprender. Obrigado, ${nome || "professora"}!` : "Pronto! Até a próxima!";
   }
   function corpoHtml() {
@@ -2568,33 +2651,34 @@ async function telaMeEnsina(itemId) {
     }
     if (st.fase === "fim") {
       const rs = st.res.filter(Boolean);
-      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>${st.res[k].naoSoube ? "Você disse que não sabia. Tudo bem!" : `Nota ${st.res[k].nota} de 10`}</b></div>` : "").join("")}</div>` : ""}
+      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>${st.res[k].coracao ? (st.res[k].pulou ? "Hoje você preferiu não falar. Tudo bem!" : "💛 Obrigado por contar.") : st.res[k].naoSoube ? "Você disse que não sabia. Tudo bem!" : `Nota ${st.res[k].nota} de 10`}</b></div>` : "").join("")}</div>` : ""}
       ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.some(r => r.naoSoube && !r.guardado) ? `<p class="muted small">Conte para um adulto qual parte você não soube.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem no painel.</p>` : ""}
       <a class="btn" href="${volta}">Voltar para o Hoje</a>`;
     }
-    const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">${n > 1 ? `Pergunta ${st.i + 1} de ${n}` : "Me ensina"}${st.seg ? " · de outro jeito" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
+    const naoTxt = ehCor() ? "Prefiro não falar hoje" : "Não sei responder";
+    const topo = `<div class="row between"><span class="mom" style="--mm:${ehCor() ? "#C2416B" : "#2F7D4F"}">${ehCor() ? "💛 Do coração" : n > 1 ? `Pergunta ${st.i + 1} de ${n}` : "Me ensina"}${st.seg ? " · de outro jeito" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
     if (st.fase === "pergunta" || st.fase === "ouvir" || st.fase === "seguir") return `${topo}<p class="muted small me-dica">${st.fase === "ouvir" ? "Já vou começar a ouvir..." : "O Lumi está falando. Escute com atenção."}</p>
       <div class="row" style="justify-content:center"><button class="ghost" id="me-pular">${st.fase === "pergunta" ? "Já entendi" : "Pular a fala"}</button></div>`;
     if (st.fase === "pensar") { const restP = Math.max(0, PENSE - decorrido()); return `${topo}<div class="cv-relogio">${restP}</div>
       <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button>
-      <div class="row" style="justify-content:center"><button class="ghost" id="me-naosei">Não sei responder</button></div>`; }
+      <div class="row" style="justify-content:center"><button class="ghost" id="me-naosei">${naoTxt}</button></div>`; }
     if (st.fase === "falar") return `${topo}
       <div class="cv-gravando"><span class="cv-ponto"></span> O Lumi está ouvindo... <b>${fmt(Math.max(0, lim() - decorrido()))}</b></div>
       <div class="cv-txt" id="cv-txt"></div>
-      <div class="row between"><button class="ghost" id="me-naosei">Não sei responder</button><button id="me-parar">Terminei de explicar</button></div>`;
+      <div class="row between"><button class="ghost" id="me-naosei">${naoTxt}</button><button id="me-parar">Terminei de explicar</button></div>`;
     if (st.fase === "avaliando") return `${topo}<p class="muted small me-dica">O Lumi está lendo a sua explicação...</p>`;
     if (st.fase === "resultado") {
-      const r = st.res[st.i], ult = st.i + 1 >= n;
-      return `${topo}${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}
+      const r = st.res[st.i] || {}, ult = st.i + 1 >= n;
+      return `${topo}${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}${r.coracao && !r.teste ? `<p class="muted small">💛 Guardado com carinho. O Nycolas e a Graziela podem ler.</p>` : ""}
       <div class="row between"><button class="ghost" id="me-ouvir-dev">${ico("som", 16)} Ouvir de novo</button><button id="me-prox">${ult ? "Terminar" : "Próxima"}</button></div>`;
     }
     // revisar
     return `${topo}
-      ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
+      ${ehCor() ? `<p class="muted small">${st.semVoz ? "Escreva do seu jeito. Não tem resposta certa:" : "Foi isso que o Lumi entendeu. Corrija o que saiu errado:"}</p>` : st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
       <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(st.texto.trim())}</textarea>
       ${st.erro && sess.papel === "adulto" ? `<p class="aviso-cv">${esc(st.erro)}</p>` : ""}
       <div class="row between">${!st.semVoz && st.refez < 1 && !st.erro ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div>
-      <div class="row" style="justify-content:center">${st.erro ? `<a class="btn ghost" href="${volta}">Deixar para depois</a>` : ""}<button class="ghost" id="me-naosei">Não sei responder</button></div>`;
+      <div class="row" style="justify-content:center">${st.erro ? `<a class="btn ghost" href="${volta}">Deixar para depois</a>` : ""}<button class="ghost" id="me-naosei">${naoTxt}</button></div>`;
   }
   function desenha() { corpo.innerHTML = corpoHtml(); if (st.fase === "falar") mostraTexto(); }
   st.timer = setInterval(() => {
@@ -2620,18 +2704,24 @@ async function telaMeEnsina(itemId) {
   corpo.onclick = e => {
     const id = e.target.closest && e.target.closest("button") ? e.target.closest("button").id : "";
     if (id === "me-ir") abrir(0);
-    if (id === "me-ouvir") { if (st.ouvindo) return; L.diz(st.seg ? `Me explica de outro jeito: <b>${esc(st.seg)}</b>` : esc(q().p), null, st.seg || q().p); }
+    if (id === "me-ouvir") { if (st.ouvindo) return; L.diz(st.seg ? `Me explica de outro jeito: <b>${esc(st.seg)}</b>` : esc(pTxt(q())), null, st.seg || pTxt(q())); }
     if (id === "me-pular") { L.calar(); if (st.fase === "pergunta") irPensar(); else if (st.fase === "seguir") irFalar(); else if (st.fase === "ouvir") { st.fase = "falar"; st.faseT0 = Date.now(); desenha(); L.estado("ouvindo"); iniciarRec(); } }
     if (id === "me-parar") terminouDeFalar(false);
     if (id === "me-refazer") { st.refez++; st.erro = ""; irFalar(); }
     if (id === "me-enviar") enviar();
     if (id === "me-naosei") naoSei();
-    if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, `Nota ${r.nota} de 10. ${r.devolutiva}`); }
+    if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, r.coracao ? r.acolhimento : `Nota ${r.nota} de 10. ${r.devolutiva}`); }
     if (id === "me-prox") abrir(st.i + 1);
   };
   desenha();
   if (!perguntas.length) { L.diz("Hoje não tem pergunta do Me ensina no plano. Até amanhã!"); return; }
   const n = perguntas.length;
+  if (plano) {
+    const temCor = perguntas.some(x => x.tipo === "coracao");
+    L.diz(`Oi${nome ? ", " + nome : ""}! Hoje você vai me <b>ensinar o jogo do dia</b>, com o porquê.${temCor ? " No fim tem uma <b>pergunta do coração</b> 💛, sem nota e sem resposta certa." : ""} Quando estiver pronta, toque em <b>Vamos!</b>`,
+      null, `Oi${nome ? ", " + nome : ""}! Hoje você vai me ensinar o jogo do dia, com o porquê.${temCor ? " No fim tem uma pergunta do coração, sem nota e sem resposta certa." : ""} Quando estiver pronta, toque em vamos.`);
+    return;
+  }
   L.diz(`Oi${nome ? ", " + nome : ""}! Eu sou o <b>Lumi</b>. Hoje você vai me contar <b>o que aprendeu na aula</b>, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem: é só tocar em <b>Não sei responder</b>. Quando estiver pronta, toque em <b>Vamos!</b>`,
     null, `Oi${nome ? ", " + nome : ""}! Eu sou o Lumi. Hoje você vai me contar o que aprendeu na aula, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem, é só tocar em não sei responder. Quando estiver pronta, toque em vamos.`);
 }
@@ -3057,7 +3147,7 @@ function statusMateria(ps) {
   const ult = ps.slice().sort((a, b) => a.data.localeCompare(b.data)).slice(-4);
   if (!ult.length) return null;
   const m = ult.reduce((s, p) => s + p.nota, 0) / ult.length;
-  return { media: m, chip: m >= 8.5 ? ["ok", "no alvo"] : m >= 7 ? ["warn", "atenção"] : ["bad", "reforço"] };
+  return { media: m, chip: [faixaNota(m), { azul: "excelente", ok: "no alvo", warn: "atenção", bad: "reforço" }[faixaNota(m)]] };
 }
 function adGeral(d) {
   const P = pontosSerie(d);
@@ -3250,5 +3340,9 @@ async function telaVerProva(id) {
   window.addEventListener("hashchange", () => setTimeout(tenta, 300));
 })();
 
+if (window.VIDA) {
+  VIDA.init({ esc, ico, store, toast, api, fmtN, dataBR, diaSem, addDias, segundaDe, DIAS, ehFeriado, itensDoDia, itemFeito, descartado, linhaItem, todasNotas, cardMotivo, cardEstrelas, respiracao, lumiEvento, lumiAbrir, adulto: () => !!sess && sess.papel === "adulto" });
+  setInterval(() => { const d = cache.aluna, c = $("#corpo"); if (d && c && $(".v-lay") && VIDA.ativa(d) && VIDA.mudou(d) && !c.querySelector("details[open]")) c.innerHTML = abaHoje(d); }, 20000);
+}
 render();
 })();

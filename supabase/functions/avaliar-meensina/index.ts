@@ -12,9 +12,12 @@ const cors = {
 };
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
-export const SISTEMA = `Você é a tutora do "Me ensina" da Isabella (10 anos, 4º ano de escola pública em São José/SC).
+// o perfil pessoal fica só no banco (public.ia_perfil)
+const comPerfil = (t: string, perfil: unknown) => t.replaceAll("{{PERFIL}}", () => String(perfil ?? "").trim() || "Criança de 10 anos. Perguntas curtas e concretas.");
+
+export const SISTEMA = `Você é a tutora do "Me ensina" da Isabella.
 No Me ensina ela explica em voz alta, como se estivesse ensinando alguém, a resposta de uma pergunta. Você recebe a pergunta, a resposta esperada (gabarito do adulto) e a transcrição da fala dela, que pode ter erros de reconhecimento de voz (números e palavras trocados por outros parecidos): seja tolerante com isso e julgue a ideia.
-Perfil (laudo neuropsicológico): inteligência acima da média, boa memória auditiva; atenção, controle inibitório e memória operacional abaixo da média; responde rápido e por impulso. Aprende melhor com perguntas curtas e concretas.
+Perfil: {{PERFIL}}
 
 Avalie com estes critérios, comparando com a resposta esperada:
 - conceito (0 a 4): entendeu a ideia central (qual operação, qual regra, o que a pergunta pede).
@@ -59,6 +62,7 @@ type Avaliacao = {
   nota: number; devolutiva: string; seguimento: string; erro_conceito: string; para_adultos: string;
 };
 
+const contaPalavras = (t: string) => (t.match(/[a-zà-úç0-9]+/gi) || []).length;
 const limpa = (t: unknown, max = 2000) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const lim = (v: unknown, a: number, b: number) => Math.max(a, Math.min(b, Math.round(Number(v) || 0)));
 
@@ -86,11 +90,11 @@ export function montaPedido(p: { p: string; r: string }, fala: string, seg?: { p
   return partes.join("\n");
 }
 
-export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p: string; r: string }, fala: string, seg?: { pergunta: string; fala: string }) {
+export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p: string; r: string }, fala: string, seg?: { pergunta: string; fala: string }, perfil?: unknown) {
   const msg = await client.messages.create({
     model: modelo,
     max_tokens: 4000,
-    system: SISTEMA,
+    system: comPerfil(SISTEMA, perfil),
     messages: [{ role: "user", content: montaPedido(p, fala, seg) }],
     // deno-lint-ignore no-explicit-any
     output_config: { format: { type: "json_schema", schema: ESQUEMA } } as any,
@@ -102,13 +106,13 @@ export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p
 
 // Me ensina da aula (sem gabarito): 1) ela conta o que aprendeu; 2) o Lumi escolhe uma parte e pede outra explicação; 3) avaliação gentil
 export const PERGUNTA_AULA = "O que você aprendeu na aula hoje?";
-export const SISTEMA_AULA_ESCOLHE = `Você é o Lumi, um robozinho amigo da Isabella (10 anos, 4º ano). Ela acabou de contar, falando, o que aprendeu na aula hoje. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
+export const SISTEMA_AULA_ESCOLHE = `Você é o Lumi, um robozinho amigo da Isabella (10 anos). Ela acabou de contar, falando, o que aprendeu na aula hoje. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
 Escolha UMA coisa do que ela contou (a que dá para explicar melhor) e peça que ela explique de outro jeito, como se você não soubesse nada. Pode sugerir um exemplo começando com "Por exemplo,".
 Escreva o pedido com no máximo 25 palavras, frases curtas, palavras de 4º ano, sem pegadinha e sem emojis.
 Se ela não contou nada que dê para explicar, peça com carinho que ela conte uma coisa só da aula, dando um exemplo de matéria.`;
 export const ESQUEMA_ESCOLHE = { type: "object", properties: { tema: { type: "string" }, pedido: { type: "string" } }, required: ["tema", "pedido"], additionalProperties: false };
-export const SISTEMA_AULA_AVALIA = `Você é a tutora do "Me ensina" da Isabella (10 anos, 4º ano de escola pública). Ela contou o que aprendeu na aula e depois explicou uma parte de outro jeito. Não existe gabarito: avalie com gentileza a explicação dela. A fala vem de reconhecimento de voz: seja tolerante com palavras trocadas.
-Perfil: inteligente, boa memória auditiva; atenção e memória operacional abaixo da média; responde rápido. Aprende melhor com frases curtas e concretas.
+export const SISTEMA_AULA_AVALIA = `Você é a tutora do "Me ensina" da Isabella (10 anos). Ela contou o que aprendeu na aula e depois explicou uma parte de outro jeito. Não existe gabarito: avalie com gentileza a explicação dela. A fala vem de reconhecimento de voz: seja tolerante com palavras trocadas.
+Perfil: {{PERFIL}}
 Critérios:
 - conceito (0 a 4): clareza. Dá para entender o que ela quis dizer?
 - porque (0 a 3): explicou o porquê ou os passos, e não só o nome da coisa.
@@ -131,6 +135,38 @@ async function chamaClaude(client: Anthropic, modelo: string, sistema: string, c
   const txt = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
   return { dados: JSON.parse(txt), uso: msg.usage };
 }
+
+// Pergunta 💛 do coração (férias): não tem nota nem certo/errado. O Lumi acolhe numa frase, e o que ela contou vai para o
+// registro emocional (col emocional) e, se for duradouro, para a memória do Lumi ("segundo cérebro"). Sinal sério vira alerta.
+export const SISTEMA_CORACAO = `Você é o Lumi, um robozinho amigo da Isabella (10 anos). No fim do Me ensina você fez uma pergunta do coração (como ela está, o que foi bom ou chato, o que preocupa) e ela respondeu falando. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
+Ela sabe que os adultos da casa (o Nycolas e a Graziela) leem o que ela conta aqui.
+REGRAS
+- Acolha, não investigue. Nada de diagnóstico, conselho de terapeuta, sermão, lição de moral ou "você deveria".
+- acolhimento: 1 ou 2 frases curtas (até 30 palavras), palavras de criança, sem emojis. Repita com as palavras dela o que ela sentiu ("Então hoje o melhor foi...") e agradeça por contar. NÃO faça pergunta nova. Se ela contou algo triste, chato ou de medo, diga que faz sentido sentir isso e sugira contar mais para o Nycolas ou a Graziela, se ela quiser.
+- Nunca prometa segredo. Nunca diga que os adultos não vão saber.
+- tom: o sentimento principal da resposta dela.
+- temas: de 0 a 3 assuntos citados.
+- lembrar: 0 ou 1 fato DURADOURO sobre o mundo emocional dela, útil para conversas futuras (ex.: "Sente saudade da avó que mora longe", "Fica chateada quando a amiga X não brinca com ela", "Adora quando o pai joga bola com ela"). Coisa só de hoje não entra. Não repita o que já está em MEMÓRIA.
+- para_adultos: 1 frase objetiva para os adultos sobre o que ela contou, sem interpretar além do que ela disse.
+- alerta: "nenhum" quase sempre. "media" quando a mesma tristeza, medo ou preocupação aparece de novo (veja os DIAS ANTERIORES), ou quando ela fala de briga forte, exclusão na escola ou medo grande. "alta" se houver sinal de alguém machucando ela, ela querer se machucar, adulto estranho ou internet com pessoa desconhecida, ou bullying: nesse caso o acolhimento diz com calma que é importante contar já para o Nycolas ou a Graziela.`;
+export const ESQUEMA_CORACAO = {
+  type: "object",
+  properties: {
+    acolhimento: { type: "string" },
+    tom: { type: "string", enum: ["alegre", "tranquila", "neutra", "cansada", "chateada", "triste", "preocupada", "com_raiva", "com_medo", "com_saudade"] },
+    temas: { type: "array", items: { type: "string", enum: ["familia", "amigos", "brincar", "escola", "estudos", "lua", "corpo", "sono", "saudade", "medo", "conquista", "briga", "tela", "outro"] } },
+    lembrar: { type: "array", items: { type: "string" } },
+    para_adultos: { type: "string" },
+    alerta: { type: "object", properties: { gravidade: { type: "string", enum: ["nenhum", "baixa", "media", "alta"] }, motivo: { type: "string" } }, required: ["gravidade", "motivo"], additionalProperties: false },
+  },
+  required: ["acolhimento", "tom", "temas", "lembrar", "para_adultos", "alerta"],
+  additionalProperties: false,
+};
+export function montaCoracao(pergunta: string, fala: string, recente: unknown, memoria: unknown) {
+  return [`Pergunta do coração: ${pergunta.replace(/^💛\s*/, "")}`, `O que ela respondeu: "${fala}"`,
+    `DIAS ANTERIORES (o que ela contou): ${JSON.stringify(recente ?? [])}`, `MEMÓRIA do Lumi sobre os sentimentos dela: ${JSON.stringify(memoria ?? [])}`].join("\n");
+}
+export const ACOLHE_PULOU = "Tudo bem! Quando quiser contar, eu e os adultos estamos aqui.";
 
 // traduz uma falha da API do Claude: o motivo técnico vai para o log e para o adulto; a aluna vê só um aviso simples
 const AVISO_ALUNA = "Não consegui ouvir a sua explicação agora. Chame um adulto e conte que o Me ensina não funcionou.";
@@ -164,10 +200,10 @@ Deno.serve(async (req: Request) => {
     const dia = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     const ctx = await sb.rpc("ia_contexto_meensina", { p_dia: dia });
     if (ctx.error) return j({ ok: false, erro: ctx.error.message }, 500);
-    const perguntas = (ctx.data?.perguntas ?? []) as { n: number; p: string; r: string }[];
+    const perguntas = (ctx.data?.perguntas ?? []) as { n: number; p: string; r: string; tipo?: string }[];
 
     if (body.acao === "perguntas") {
-      return j({ ok: true, dia, item: ctx.data?.item ?? null, perguntas: perguntas.map(({ n, p }) => ({ n, p })), feitas: ctx.data?.feitas ?? {}, chave: temChave });
+      return j({ ok: true, dia, item: ctx.data?.item ?? null, ferias: !!ctx.data?.ferias, perguntas: perguntas.map(({ n, p, tipo }) => ({ n, p, tipo })), feitas: ctx.data?.feitas ?? {}, chave: temChave });
     }
     if (body.acao !== "avaliar") return j({ ok: false, erro: "Ação desconhecida." }, 400);
     if (!temChave) return j({ ok: false, codigo: "sem_chave", erro: papel === "adulto" ? "A chave do Claude não está configurada." : AVISO_ALUNA });
@@ -176,6 +212,8 @@ Deno.serve(async (req: Request) => {
     const seg = body.seguimento && typeof body.seguimento === "object"
       ? { pergunta: limpa(body.seguimento.pergunta, 300), fala: limpa(body.seguimento.fala) } : undefined;
     const modelo = Deno.env.get("MODELO_MEENSINA") ?? "claude-haiku-5-5";
+
+    const perfil = (await sb.rpc("ia_perfil")).data;
 
     if (body.modo === "aula") {
       const teste = papel === "adulto";
@@ -199,7 +237,7 @@ Deno.serve(async (req: Request) => {
           console.log(JSON.stringify({ meensina: { modo: "aula", etapa: "escolhe", modelo, entrada: r.uso.input_tokens, saida: r.uso.output_tokens, teste } }));
           return j({ ok: true, final: false, teste, seguimento: limpa(r.dados.pedido, 300) });
         }
-        const r = await chamaClaude(new Anthropic(), modelo, SISTEMA_AULA_AVALIA,
+        const r = await chamaClaude(new Anthropic(), modelo, comPerfil(SISTEMA_AULA_AVALIA, perfil),
           [`O que ela contou da aula: "${fala || "(ficou em silêncio)"}"`, `O que o Lumi pediu: ${seg.pergunta}`, `A explicação dela de outro jeito: "${seg.fala || "(ficou em silêncio)"}"`].join("\n"), ESQUEMA);
         const avaliacao = normaliza(r.dados as Avaliacao, true);
         let gravado = null;
@@ -223,8 +261,52 @@ Deno.serve(async (req: Request) => {
 
     const p = perguntas.find((x) => x.n === Number(body.n));
     if (!p) return j({ ok: false, erro: "Pergunta não encontrada." }, 404);
+    const teste0 = papel === "adulto";
+
+    // pergunta 💛: sem nota. "Prefiro não falar hoje" é uma resposta válida e conta como feita.
+    if (p.tipo === "coracao" || body.modo === "coracao") {
+      const pulou = body.pulou === true || contaPalavras(fala) < 1;
+      let out = { acolhimento: ACOLHE_PULOU, tom: "", temas: [] as string[], lembrar: [] as string[], para_adultos: "Preferiu não falar hoje.", alerta: { gravidade: "nenhum", motivo: "" } };
+      if (!pulou) {
+        try {
+          const r = await chamaClaude(new Anthropic(), Deno.env.get("MODELO_CORACAO") ?? "claude-sonnet-5-5", SISTEMA_CORACAO, montaCoracao(p.p, fala, ctx.data?.coracao_recente, ctx.data?.memoria_sentimentos), ESQUEMA_CORACAO);
+          out = r.dados;
+          console.log(JSON.stringify({ meensina: { modo: "coracao", entrada: r.uso.input_tokens, saida: r.uso.output_tokens, teste: teste0 } }));
+        } catch (e) {
+          // sem IA, ela não fica sem resposta: acolhimento fixo e o que contou é guardado igual
+          const c = classificaErro(e);
+          console.error(JSON.stringify({ meensina_erro: { codigo: c.codigo, status: c.status, tipo: c.tipo, modo: "coracao" } }));
+          out = { ...out, acolhimento: "Obrigado por me contar. Fico feliz que você dividiu isso comigo.", para_adultos: "" };
+        }
+      }
+      const reg = { pergunta: p.p, fala: pulou ? "" : fala, pulou, acolhimento: limpa(out.acolhimento, 400), tom: out.tom, temas: (out.temas || []).slice(0, 3),
+        paraAdultos: limpa(out.para_adultos, 300), voz: body.voz !== false, segundos: lim(body.segundos, 0, 900), em: new Date().toISOString() };
+      let gravado = null;
+      if (!teste0) {
+        const g = await sb.rpc("ia_gravar_meensina", { p_dia: dia, p_n: p.n, p_reg: { pergunta: p.p, coracao: true, pulou, fala: reg.fala, acolhimento: reg.acolhimento, em: reg.em }, p_quem: nome });
+        if (g.error) return j({ ok: false, erro: g.error.message }, 500);
+        gravado = g.data;
+        const grav = ["baixa", "media", "alta"].includes(out.alerta?.gravidade) ? out.alerta.gravidade : "";
+        const c = await sb.rpc("ia_gravar_coracao", { p_dia: dia, p_reg: reg,
+          p_memorias: (out.lembrar || []).slice(0, 1).map((f) => ({ fato: limpa(f, 200) })),
+          p_alertas: grav ? [{ gravidade: grav, motivo: "Coração: " + limpa(out.alerta.motivo, 400), fala: reg.fala }] : [] });
+        if (c.error) console.error(JSON.stringify({ meensina_erro: { codigo: "gravar_coracao", msg: c.error.message } }));
+      }
+      return j({ ok: true, final: true, teste: teste0, coracao: true, pulou, acolhimento: reg.acolhimento, gravado, ...(teste0 ? { tom: reg.tom, temas: reg.temas, paraAdultos: reg.paraAdultos, alerta: out.alerta, lembrar: out.lembrar } : {}) });
+    }
+
+    // pergunta do jogo (férias): ela disse que não sabe. Guarda a dúvida, sem nota.
+    if (body.naoSei === true) {
+      let gravado = null;
+      if (!teste0) {
+        const g = await sb.rpc("ia_gravar_meensina", { p_dia: dia, p_n: p.n, p_reg: { pergunta: p.p, fala, naoSoube: true, voz: body.voz !== false, segundos: lim(body.segundos, 0, 900), em: new Date().toISOString() }, p_quem: nome });
+        if (g.error) return j({ ok: false, erro: g.error.message }, 500);
+        gravado = g.data;
+      }
+      return j({ ok: true, final: true, teste: teste0, naoSoube: true, gravado });
+    }
     let res;
-    try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg); }
+    try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg, perfil); }
     catch (e) {
       const c = classificaErro(e);
       console.error(JSON.stringify({ meensina_erro: { codigo: c.codigo, status: c.status, tipo: c.tipo, modelo } }));

@@ -107,7 +107,7 @@ O quanto ela assistiu fica em col `assistidos` (id = id do vídeo): `{pct, durac
 
 ## Funções executivas (desde 22/10/2026)
 
-Base: laudo neuropsicológico (atenção e controle inibitório baixos, memória operacional abaixo da média, memória auditiva como ponto forte). Plano completo em `claude/funcoes-executivas-plano.md` no projeto.
+Objetivo: exercitar atenção, planejamento e memória. Plano completo em `claude/funcoes-executivas-plano.md` no projeto.
 
 - **`pense` nas questões de problema:** `{"correta": "comparar" | ["tirar","comparar"], "conta": true, "dica": "..."}`. Tipos: `juntar`, `tirar`, `comparar`, `repartir`, `vezes` (ou `opcoes` própria). As alternativas só aparecem depois que ela acerta o tipo (conferido no servidor, `api('conferir', {modo:'pense'})`) e escreve a conta, se `conta: true`. `sem_gabarito` esconde `pense.correta`. Vale em treinos e provas. Use em todo problema com enunciado; não use em cálculo puro nem em Português.
   - **`pense.tipo: "medida"`** (perímetro ou área): opções `perimetro` ("a volta") e `area` ("o de dentro"). `conta: true` quando há medidas para somar/multiplicar; `false` em figuras de quadradinhos.
@@ -162,3 +162,21 @@ Plano "Férias em jogo": 30 min por dia, de segunda a sexta, em ilhas semanais. 
 - **Atividades de férias:** `conteudo.ferias = true` e `conteudo.ilha`. Chefão: `conteudo.chefao = "ilha"` ou `"grande"`, com `dominio: 8` e 3 rodadas.
 - **Estrelas bônus (só o servidor, em `app.banco_creditos`, com `estrelasLigadas: true`):** fase perfeita (1ª tentativa de atividade de férias com nota 10) +1; baú (todos os itens do plano de férias feitos até o dia) +3; chefão vencido +10; Grande Chefão +30. Valores em `ferias.estrelas`.
 - Migration: `supabase/migrations/20261208_ferias.sql`. Teste: `HOJE=2026-12-10 LUMI_APRESENTOU=1 node teste/server.js` e `node teste/e2e-ferias.js`.
+- **Me ensina nas férias não é opcional:** o dia só acende a chama com o Me ensina feito (a pergunta 💛 aceita "Prefiro não falar hoje").
+
+## Coração da Isa (registro emocional e "segundo cérebro" do Lumi)
+Combinados: responder é sempre opcional, não vale estrela, nunca vira bronca e ela sabe que os adultos leem. No máximo uma pergunta 💛 por dia.
+- **Termômetro:** depois da carinha e da energia, o app pergunta "Quer me contar o motivo?" com chips (família, amigos, brincadeira, a Lua, sono, corpo, saudade, medo, estudos, outra coisa) e um campo de texto. Tem "Agora não". Ação `humorMotivo` {motivos[], texto} ou {agoraNao:true}; grava em `humor` (`motivos`, `motivoTexto`, `motivoVisto`, `agoraNao`).
+- **Pergunta 💛 do Me ensina:** item de `meEnsina` cujo `p` começa com 💛 (ou `tipo: "coracao"`). Nas férias o Me ensina usa as perguntas do plano (explicar o jogo, com nota; depois a 💛, sem nota). O `r` é o guia para o adulto, não gabarito. A função `avaliar-meensina` (modo `coracao`, modelo `MODELO_CORACAO`, padrão Sonnet) devolve um acolhimento de 1 a 2 frases e grava em `emocional/<dia>.coracao` {fala, pulou, tom, temas, paraAdultos}; fato duradouro vira memória do Lumi (`lumi_memoria`, categoria `sentimentos`); sinal sério vira aviso (`lumi_alertas`, `fonte: "coracao"`).
+- **Registro dos adultos (painel, aba "Como ela está"):** `emocional/<dia>` com `adulto` {contou, tags[], quem, em} e `eventos` [{texto, quem, em}]. A aba mostra avisos por regra (3 de 5 termômetros tristes/irritados; "cansada" 4 de 7; 3 respostas 💛 difíceis em 7 dias; mesmo motivo em 3 dias difíceis em 14; 3 "prefiro não falar" seguidos; aviso do Lumi), linha do tempo de 30 dias, temas e a memória emocional do Lumi.
+- **Lumi:** `ia_contexto_lumi` traz `coracao` (14 dias: termômetro e motivos, resposta 💛, o que os adultos anotaram, acontecimentos). A persona usa isso com delicadeza: nunca cita o que os adultos anotaram, não faz interrogatório, nunca promete segredo, guarda o que é duradouro em `sentimentos` e avisa os adultos quando algo se repete ou é sério.
+- **Banco de perguntas 💛 (rodízio, leves → fundas):** melhor e pior parte do dia; o dia como um tempo (sol, nublado, chuva, tempestade); quem fez sorrir / quem chateou; algo ocupando a cabeça; uma hora em que se sentiu sozinha; algo que queria diferente em casa; do que sente saudade; o que mudaria na semana.
+- Migration: `supabase/migrations/20261208_coracao.sql`. Teste: `HOJE=$(date +%F) LUMI_APRESENTOU=1 node teste/server.js` e `node teste/e2e-coracao.js`.
+
+## Vida 2027 (desde 31/12/2026)
+- **Tela Hoje** (`docs/vida.js`): usa `app.docs` col `rotina`, id `vida`: `{inicio, aulasDe, conversaHora, clima:{lat,lon}, grade, modelos:{ferias:[…], aula:[…]}}`. Momento: `{id, hora, titulo, tipo: Escola|Estudo|Casa, dias?, estudo?, itens:[{id, titulo, dias?}]}`; até 6 por dia e 5 itens cada. Item feito: `<data>-r-<id>`. O id não muda quando o título muda, porque é ele que dá as estrelas da casa.
+- **Semana de estudo:** plano com `aprovado: false` só mostra a ela os itens com `validado: true` (tabuada e revisão de erros). As provas entram com `arquivada: true` e `aguardaAprovacao: true` (coluna e conteúdo); aprovar a semana no painel libera sozinho.
+- **Metas dela:** col `metas_isa`, tipos `notas`, `contagem` (marca `<data>-meta-<id>`) e `livros`.
+- **Calendário:** col `eventos` (`soAdultos: true` nunca chega a ela). **Cor da semana:** col `semanas`, id = segunda-feira.
+- **Ocorrências:** col `ocorrencias`, só acrescenta complementos (o banco recusa alterar ou apagar) e nunca sai na API dela.
+- **Perfil para a IA:** fica só no banco (`app.config`, chave `perfil_ia`), nunca no código.

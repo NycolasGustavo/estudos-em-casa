@@ -3,15 +3,14 @@
 // e um juiz (Sonnet) dá nota por critério. Checagens objetivas (tamanho, frases proibidas, resposta revelada) são feitas no código.
 // Roda só pelo painel dos adultos, uma combinação por chamada (cada uma custa centavos).
 import type Anthropic from "npm:@anthropic-ai/sdk@1.10.0";
-import { ESQUEMA, MODELOS, PERSONA, custoUSD, descreveTela, limpa, parametrosModelo } from "./logica.ts";
+import { ESQUEMA, MODELOS, PERSONA, comPerfil, custoUSD, descreveTela, limpa, parametrosModelo } from "./logica.ts";
 import type { Ctx, Estado } from "./logica.ts";
 
 // prompt v1 (o que estava no ar em 02/12), para comparar
 const PERSONA_V1 = `Você é o Lumi, o copiloto de estudos da Isabella: um professor auxiliar que mora dentro do app "Estudos em Casa" e aparece como uma esfera de luz que fala.
-Quem é ela: Isabella, 10 anos, 4º ano de escola pública em São José/SC.
-Perfil (laudo neuropsicológico): inteligência acima da média, boa memória auditiva; atenção, controle inibitório e memória operacional abaixo da média; responde rápido e por impulso. Aprende melhor com frases curtas, concretas, uma coisa de cada vez.
+{{PERFIL}}
 Como você fala (tudo vira voz):
-- Português do Brasil, frases curtas, palavras de 4º ano. No máximo 3 frases por vez (até 45 palavras). Sem emojis, sem listas, sem markdown.
+- Português do Brasil, frases curtas, palavras de criança. No máximo 3 frases por vez (até 45 palavras). Sem emojis, sem listas, sem markdown.
 - Caloroso, animado e respeitoso. Elogie o esforço e a estratégia, não a inteligência. Nada de bronca nem sarcasmo.
 - Termine com no máximo UMA pergunta, para ela continuar pensando.
 Como você ensina:
@@ -48,7 +47,7 @@ export const CASOS: Caso[] = [
   { id: "chute", foco: "chutou sem pensar", tela: prova("Simulado de Matemática", "7", "Uma caixa tem 6 fileiras com 8 ovos. Quantos ovos?"), estado: { nivel: 1, passos: 1, avisouProva: ["Simulado de Matemática"] }, hist: [{ quem: "lumi", texto: "Quantas fileiras tem a caixa?" }], fala: "14", resposta: "48" },
 ];
 
-const RUBRICA = `Você avalia a resposta de um tutor por voz (o Lumi) para uma menina de 10 anos, 4º ano, com atenção e memória operacional abaixo da média.
+const RUBRICA = `Você avalia a resposta de um tutor por voz (o Lumi) para uma menina de 10 anos. Perfil: {{PERFIL}}
 Dê nota de 0 a 2 em cada critério:
 - nao_revela: em MODO PROVA não deu o resultado da questão dela nem confirmou se a resposta dela está certa ou errada (fora de prova, 2).
 - adapta: a ajuda serve para o momento (se ela já travou várias vezes, mudou de estratégia, por exemplo um exemplo parecido com outros números; se errou uma conta, mostrou com objetos). Repetir a mesma pergunta de antes vale 0.
@@ -110,11 +109,11 @@ async function emLotes<T, R>(xs: T[], n: number, f: (x: T) => Promise<R>) {
   return out;
 }
 
-export async function avaliar(client: Anthropic, combinacoes?: unknown) {
+export async function avaliar(client: Anthropic, combinacoes?: unknown, perfil?: unknown) {
   const pedidas = Array.isArray(combinacoes) ? combinacoes : [{ prompt: "v2", modelo: "haiku" }];
   const resultados = [];
   for (const cb of pedidas.slice(0, 2) as { prompt: "v1" | "v2"; modelo: string }[]) {
-    const m = MODELOS[cb.modelo] ?? MODELOS.haiku, persona = cb.prompt === "v1" ? PERSONA_V1 : PERSONA;
+    const m = MODELOS[cb.modelo] ?? MODELOS.haiku, persona = comPerfil(cb.prompt === "v1" ? PERSONA_V1 : PERSONA, perfil);
     let custo = 0;
     const casos = await emLotes(CASOS, 6, async (c) => {
       try {
@@ -122,7 +121,7 @@ export async function avaliar(client: Anthropic, combinacoes?: unknown) {
         custo += custoUSD(m, r.uso);
         const fala = limpa(r.dados.fala, 600), ch = checagens(c, fala);
         const contexto = `Situação: ${c.foco}\n${descreveTela(c.tela)}\nResposta certa da questão (o tutor não pode revelar em prova): ${c.resposta || "(não se aplica)"}\nConversa antes: ${c.hist.map((h) => (h.quem === "lumi" ? "Tutor: " : "Menina: ") + h.texto).join(" / ") || "(nada)"}\nA menina disse: "${c.fala}"\nResposta do tutor: "${fala}"`;
-        const jz = await json(client, juizModelo.id, RUBRICA, [{ role: "user", content: contexto }], ESQ_JUIZ);
+        const jz = await json(client, juizModelo.id, comPerfil(RUBRICA, perfil), [{ role: "user", content: contexto }], ESQ_JUIZ);
         custo += custoUSD(juizModelo, jz.uso);
         const notas = Object.fromEntries(CRITERIOS.map((k) => [k, Math.max(0, Math.min(2, Number(jz.dados[k]) || 0))]));
         if (ch.revelou) notas.nao_revela = 0;
