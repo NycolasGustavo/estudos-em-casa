@@ -440,6 +440,7 @@ function docsJson_() { const o = {}; Object.keys(DOCS).forEach(c => o[c] = Objec
 function gravarDoc_(req) { const id = req.id || ("d" + Date.now() + Math.floor(Math.random() * 1000)); const c = DOCS[req.col]; if (!c) throw new Error("coleção inválida"); c[id] = req.merge ? Object.assign({}, c[id] || {}, req.data) : Object.assign({}, req.data); return { id }; }
 
 DOCS.agenda = {}; DOCS.plano = {}; DOCS.feitos = {}; DOCS.gravacoes = {}; DOCS.ferias = {}; DOCS.humor = {}; DOCS.emocional = {}; DOCS.lumi_memoria = {}; DOCS.lumi_alertas = {}; DOCS.meensina = {};
+DOCS.rotina = {}; DOCS.metas_isa = {}; DOCS.eventos = {}; DOCS.ocorrencias = {}; DOCS.semanas = {};
 // Revanche das férias: só as habilidades pedidas; sem nenhuma devida, o caderno normal
 function errosFiltro_(req) {
   const dev = ERROS.filter(e => !e.resolvido && e.proxima <= hoje_());
@@ -463,6 +464,9 @@ function inicioAlunaV2_() {
   b.erros = errosResumo_();
   b.humorHoje = DOCS.humor[h] || null;
   b.ferias = DOCS.ferias["2026-2027"] || null; b.feriasHoje = { acertos1: 0, pense: 0 };
+  b.vida = DOCS.rotina.vida || null; b.eventos = Object.keys(DOCS.eventos).filter(k => !DOCS.eventos[k].soAdultos).map(k => Object.assign({ id: k }, DOCS.eventos[k])); b.metasIsa = Object.keys(DOCS.metas_isa).map(k => Object.assign({ id: k }, DOCS.metas_isa[k])).filter(m => m.ativo !== false).sort((x, y) => x.ordem - y.ordem);
+  b.corSemana = Object.keys(DOCS.semanas).sort().filter(k => k <= h).map(k => DOCS.semanas[k].cor).pop() || null;
+  b.plano = b.plano.map(p => p.aprovado === false ? Object.assign({}, p, { itens: (p.itens || []).filter(i => i.validado) }) : p);
   b.recompensa = DOCS.metas.recompensa || null;
   b.diario = Object.keys(DOCS.dias).map(k => DOCS.dias[k]).sort((x, y) => y.data.localeCompare(x.data));
   b.historico = b.historico.map(x => Object.assign(x, { provaId: x.provaId || (linhas_("Tentativas").find(t => t.id === x.id) || {}).provaId }));
@@ -475,7 +479,7 @@ function acaoAluna_(acao, d, sess) {
   if (acao === "livroTerminar") Object.assign(DOCS.leitura[d.id], { fim: h, estrelas: d.estrelas, frase: d.frase });
   if (acao === "agendaAdicionar") DOCS.agenda[id] = { data: d.data, materia: d.materia, tipo: d.tipo, conteudo: d.conteudo, confirmado: false, criadoPor: sess.nome };
   if (acao === "agendaRemover") delete DOCS.agenda[d.id];
-  if (acao === "registrarHumor") DOCS.humor[h] = { data: h, humor: d.humor, energia: d.energia, respirou: !!d.respirou };
+  if (acao === "registrarHumor") DOCS.humor[h] = { data: h, humor: d.humor, energia: d.energia, sono: d.sono || "", respirou: !!d.respirou };
   if (acao === "humorMotivo") { if (!DOCS.humor[h]) throw new Error("Marque primeiro como você está."); Object.assign(DOCS.humor[h], { motivos: d.motivos || [], motivoTexto: d.texto || "", motivoVisto: true, agoraNao: !!d.agoraNao }); }
   if (acao === "marcarFeito") DOCS.feitos[String(d.item).slice(0, 80)] = { data: h, quem: sess.nome };
   if (acao === "registrarTabuada") { DOCS.medicoes[id] = { data: h, tabuadaSeg: d.segundos, tabuadaAcertos: d.acertos, tabuadaTotal: d.total }; DOCS.feitos[d.item || h + "-tabuada"] = { data: h }; }

@@ -6,7 +6,7 @@
 // Adulto logado testa sem gravar nada. A chave fica só nos segredos do Supabase.
 import Anthropic from "npm:@anthropic-ai/sdk@1.10.0";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { ESQUEMA, GATILHOS, PERSONA, RESPOSTA_ATIVIDADE, RESPOSTA_SEM_CURIOSIDADE, RESPOSTA_SEM_ORCAMENTO, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, escolheModelo, intencao, limpa, montaMensagens, normaliza, parametrosModelo, prefiltro, preparaEstado, MODELOS } from "./logica.ts";
+import { ESQUEMA, GATILHOS, PERSONA, comPerfil, RESPOSTA_ATIVIDADE, RESPOSTA_SEM_CURIOSIDADE, RESPOSTA_SEM_ORCAMENTO, avancaEstado, chaveDaTela, contextoParaModelo, custoUSD, escolheModelo, intencao, limpa, montaMensagens, normaliza, parametrosModelo, prefiltro, preparaEstado, MODELOS } from "./logica.ts";
 import type { Ctx, Estado, Resposta, Turno } from "./logica.ts";
 import { avaliar } from "./avalia.ts";
 
@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
     if (body.acao === "avaliar") {
       if (!teste) return j({ ok: false, erro: "Só para adultos." }, 403);
       if (!temChave) return j({ ok: false, erro: "A chave do Claude não está configurada." });
-      const r = await avaliar(new Anthropic(), body.combinacoes);
+      const r = await avaliar(new Anthropic(), body.combinacoes, (await sb.rpc("ia_perfil")).data);
       await sb.rpc("ia_gravar_lumi_avaliacao", { p_resultado: r });
       return j({ ok: true, ...r });
     }
@@ -111,7 +111,8 @@ Deno.serve(async (req: Request) => {
     const tela = body.tela && typeof body.tela === "object" ? body.tela as Ctx : undefined;
     const modo = tela?.modo === "prova" ? "prova" : undefined;
     const emAtividade = tela?.nome === "atividade" || /revis/.test(String(tela?.nome || ""));
-    const tipo = gatilho ? "rotina" : intencao(fala, tela?.modo);
+    const desabafo = body.assunto === "desabafo" && !!fala;
+    const tipo = gatilho ? "rotina" : desabafo ? "sentimento" : intencao(fala, tela?.modo);
     const hist = (ctx.hoje?.turnos ?? []) as Turno[];
     let estado: Estado = preparaEstado((ctx.estado ?? {}) as Estado, tipo === "estudo" ? chaveDaTela(tela) : "");
     const em = new Date().toISOString(), nomeTela = limpa(tela?.nome, 60);
@@ -147,7 +148,7 @@ Deno.serve(async (req: Request) => {
     const m = teste && MODELOS[body.modelo] ? { chave: body.modelo, ...MODELOS[body.modelo] } : escolheModelo(tipo, cfg);
     const atualizaResumo = hist.filter((t) => t.quem === "ela").length % 10 === 9;
     let res;
-    try { res = await chamaClaude(new Anthropic(), m.id, PERSONA, contextoParaModelo(ctx, tipo), montaMensagens(ctx, fala, tela, gatilho, { estado, tipo, atualizaResumo })); }
+    try { res = await chamaClaude(new Anthropic(), m.id, comPerfil(PERSONA, (await sb.rpc("ia_perfil")).data), contextoParaModelo(ctx, tipo), montaMensagens(ctx, fala, tela, gatilho, { estado, tipo, atualizaResumo, desabafo })); }
     catch (e) {
       const ce = classificaErro(e);
       console.error(JSON.stringify({ lumi_erro: { codigo: ce.codigo, status: ce.status, tipo: ce.tipo, modelo: m.id } }));

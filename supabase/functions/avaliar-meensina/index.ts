@@ -12,9 +12,12 @@ const cors = {
 };
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
-export const SISTEMA = `Você é a tutora do "Me ensina" da Isabella (10 anos, 4º ano de escola pública em São José/SC).
+// o perfil pessoal fica só no banco (public.ia_perfil)
+const comPerfil = (t: string, perfil: unknown) => t.replaceAll("{{PERFIL}}", () => String(perfil ?? "").trim() || "Criança de 10 anos. Perguntas curtas e concretas.");
+
+export const SISTEMA = `Você é a tutora do "Me ensina" da Isabella.
 No Me ensina ela explica em voz alta, como se estivesse ensinando alguém, a resposta de uma pergunta. Você recebe a pergunta, a resposta esperada (gabarito do adulto) e a transcrição da fala dela, que pode ter erros de reconhecimento de voz (números e palavras trocados por outros parecidos): seja tolerante com isso e julgue a ideia.
-Perfil (laudo neuropsicológico): inteligência acima da média, boa memória auditiva; atenção, controle inibitório e memória operacional abaixo da média; responde rápido e por impulso. Aprende melhor com perguntas curtas e concretas.
+Perfil: {{PERFIL}}
 
 Avalie com estes critérios, comparando com a resposta esperada:
 - conceito (0 a 4): entendeu a ideia central (qual operação, qual regra, o que a pergunta pede).
@@ -87,11 +90,11 @@ export function montaPedido(p: { p: string; r: string }, fala: string, seg?: { p
   return partes.join("\n");
 }
 
-export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p: string; r: string }, fala: string, seg?: { pergunta: string; fala: string }) {
+export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p: string; r: string }, fala: string, seg?: { pergunta: string; fala: string }, perfil?: unknown) {
   const msg = await client.messages.create({
     model: modelo,
     max_tokens: 4000,
-    system: SISTEMA,
+    system: comPerfil(SISTEMA, perfil),
     messages: [{ role: "user", content: montaPedido(p, fala, seg) }],
     // deno-lint-ignore no-explicit-any
     output_config: { format: { type: "json_schema", schema: ESQUEMA } } as any,
@@ -103,13 +106,13 @@ export async function avaliarComClaude(client: Anthropic, modelo: string, p: { p
 
 // Me ensina da aula (sem gabarito): 1) ela conta o que aprendeu; 2) o Lumi escolhe uma parte e pede outra explicação; 3) avaliação gentil
 export const PERGUNTA_AULA = "O que você aprendeu na aula hoje?";
-export const SISTEMA_AULA_ESCOLHE = `Você é o Lumi, um robozinho amigo da Isabella (10 anos, 4º ano). Ela acabou de contar, falando, o que aprendeu na aula hoje. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
+export const SISTEMA_AULA_ESCOLHE = `Você é o Lumi, um robozinho amigo da Isabella (10 anos). Ela acabou de contar, falando, o que aprendeu na aula hoje. A fala vem de reconhecimento de voz e pode ter palavras trocadas.
 Escolha UMA coisa do que ela contou (a que dá para explicar melhor) e peça que ela explique de outro jeito, como se você não soubesse nada. Pode sugerir um exemplo começando com "Por exemplo,".
 Escreva o pedido com no máximo 25 palavras, frases curtas, palavras de 4º ano, sem pegadinha e sem emojis.
 Se ela não contou nada que dê para explicar, peça com carinho que ela conte uma coisa só da aula, dando um exemplo de matéria.`;
 export const ESQUEMA_ESCOLHE = { type: "object", properties: { tema: { type: "string" }, pedido: { type: "string" } }, required: ["tema", "pedido"], additionalProperties: false };
-export const SISTEMA_AULA_AVALIA = `Você é a tutora do "Me ensina" da Isabella (10 anos, 4º ano de escola pública). Ela contou o que aprendeu na aula e depois explicou uma parte de outro jeito. Não existe gabarito: avalie com gentileza a explicação dela. A fala vem de reconhecimento de voz: seja tolerante com palavras trocadas.
-Perfil: inteligente, boa memória auditiva; atenção e memória operacional abaixo da média; responde rápido. Aprende melhor com frases curtas e concretas.
+export const SISTEMA_AULA_AVALIA = `Você é a tutora do "Me ensina" da Isabella (10 anos). Ela contou o que aprendeu na aula e depois explicou uma parte de outro jeito. Não existe gabarito: avalie com gentileza a explicação dela. A fala vem de reconhecimento de voz: seja tolerante com palavras trocadas.
+Perfil: {{PERFIL}}
 Critérios:
 - conceito (0 a 4): clareza. Dá para entender o que ela quis dizer?
 - porque (0 a 3): explicou o porquê ou os passos, e não só o nome da coisa.
@@ -210,6 +213,8 @@ Deno.serve(async (req: Request) => {
       ? { pergunta: limpa(body.seguimento.pergunta, 300), fala: limpa(body.seguimento.fala) } : undefined;
     const modelo = Deno.env.get("MODELO_MEENSINA") ?? "claude-haiku-5-5";
 
+    const perfil = (await sb.rpc("ia_perfil")).data;
+
     if (body.modo === "aula") {
       const teste = papel === "adulto";
       // ela disse que não sabe responder: aceita sem nota, guarda a dúvida para os adultos e o item conta como feito
@@ -232,7 +237,7 @@ Deno.serve(async (req: Request) => {
           console.log(JSON.stringify({ meensina: { modo: "aula", etapa: "escolhe", modelo, entrada: r.uso.input_tokens, saida: r.uso.output_tokens, teste } }));
           return j({ ok: true, final: false, teste, seguimento: limpa(r.dados.pedido, 300) });
         }
-        const r = await chamaClaude(new Anthropic(), modelo, SISTEMA_AULA_AVALIA,
+        const r = await chamaClaude(new Anthropic(), modelo, comPerfil(SISTEMA_AULA_AVALIA, perfil),
           [`O que ela contou da aula: "${fala || "(ficou em silêncio)"}"`, `O que o Lumi pediu: ${seg.pergunta}`, `A explicação dela de outro jeito: "${seg.fala || "(ficou em silêncio)"}"`].join("\n"), ESQUEMA);
         const avaliacao = normaliza(r.dados as Avaliacao, true);
         let gravado = null;
@@ -301,7 +306,7 @@ Deno.serve(async (req: Request) => {
       return j({ ok: true, final: true, teste: teste0, naoSoube: true, gravado });
     }
     let res;
-    try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg); }
+    try { res = await avaliarComClaude(new Anthropic(), modelo, p, fala, seg, perfil); }
     catch (e) {
       const c = classificaErro(e);
       console.error(JSON.stringify({ meensina_erro: { codigo: c.codigo, status: c.status, tipo: c.tipo, modelo } }));

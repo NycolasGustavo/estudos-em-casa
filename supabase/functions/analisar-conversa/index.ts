@@ -1,4 +1,4 @@
-// Cópia da versão publicada no Supabase (v3). verify_jwt = false: a função confere o token da sessão ela mesma.
+// Cópia da versão publicada no Supabase (v4). verify_jwt = false: a função confere o token da sessão ela mesma.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -7,8 +7,8 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SISTEMA = `Você é a tutora que acompanha a Isabella (10 anos, 4º ano de escola pública em São José/SC). Todo dia, depois da escola, ela conta por voz como foi o dia; você recebe a transcrição (pode ter erros de reconhecimento de voz) e o contexto em JSON.
-Perfil (laudo neuropsicológico): inteligência acima da média, memória auditiva boa; atenção, controle inibitório e memória operacional abaixo da média; responde rápido e por impulso. Ela aprende melhor com perguntas curtas e concretas.
+const SISTEMA = `Você é a tutora que acompanha a Isabella. Todo dia, depois da escola, ela conta por voz como foi o dia; você recebe a transcrição (pode ter erros de reconhecimento de voz) e o contexto em JSON.
+Perfil: {{PERFIL}}
 Sua tarefa: analisar a conversa para os adultos (Nycolas e Graziela) e preparar as perguntas da próxima conversa.
 Regras: não invente fatos que ela não disse; seja específica; nada de diagnóstico; linguagem simples nas perguntas para ela; nenhuma bronca.
 Responda SOMENTE com um JSON válido, sem texto fora dele, neste formato:
@@ -28,7 +28,7 @@ Responda SOMENTE com um JSON válido, sem texto fora dele, neste formato:
  "motivo": "uma frase explicando a escolha das perguntas"
 }
 nota_conteudo: de 0 a 10, mede se ela explicou com precisão e clareza o que aprendeu (não a quantidade de palavras).
-perguntas_amanha: 6 a 8 perguntas para o dia em proximo_dia, na ordem: 1 abertura (como foi o dia), perguntas sobre as aulas de aulas_proximo_dia (pedindo "me explica como se eu não soubesse"; em Matemática peça sempre uma conta com os números), 1 que retome uma dúvida ou erro de conceito de hoje, 1 que cobre deveres em aberto se houver, 1 de agenda (dever, prova ou trabalho e para quando) e 1 de dúvida. Uma pergunta por vez, no máximo 25 palavras cada.`;
+perguntas_amanha: no máximo 5 perguntas para o dia em proximo_dia, na ordem: 1 abertura (como foi o dia), perguntas sobre as aulas de aulas_proximo_dia (pedindo "me explica como se eu não soubesse"; em Matemática peça sempre uma conta com os números), 1 que retome uma dúvida ou erro de conceito de hoje, 1 que cobre deveres em aberto se houver, 1 de agenda (dever, prova ou trabalho e para quando) e 1 de dúvida. Uma pergunta por vez, no máximo 25 palavras cada.`;
 
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -46,13 +46,14 @@ Deno.serve(async (req: Request) => {
     const ctx = await sb.rpc("ia_contexto_conversa", { p_dia: d });
     if (ctx.error) return j({ ok: false, erro: ctx.error.message }, 500);
     if (!ctx.data?.conversa) return j({ ok: false, erro: "conversa não encontrada" }, 404);
+    const perfil = await sb.rpc("ia_perfil"); // o perfil pessoal fica só no banco
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: Deno.env.get("MODELO_IA") ?? "claude-haiku-5-5",
         max_tokens: 2500,
-        system: SISTEMA,
+        system: SISTEMA.replaceAll("{{PERFIL}}", () => String(perfil.data ?? "").trim() || "Criança de 10 anos. Perguntas curtas e concretas."),
         messages: [{ role: "user", content: JSON.stringify(ctx.data) }],
       }),
     });
@@ -61,7 +62,7 @@ Deno.serve(async (req: Request) => {
     const txt: string = (out.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
     const m = txt.match(/\{[\s\S]*\}/);
     const a = JSON.parse(m ? m[0] : txt);
-    const perguntas = Array.isArray(a.perguntas_amanha) ? a.perguntas_amanha.filter((p: { pergunta?: string }) => p && p.pergunta).slice(0, 9) : [];
+    const perguntas = Array.isArray(a.perguntas_amanha) ? a.perguntas_amanha.filter((p: { pergunta?: string }) => p && p.pergunta).slice(0, 5) : [];
     const g = await sb.rpc("ia_gravar_conversa", { p_dia: d, p_analise: a.analise ?? {}, p_prox: ctx.data.proximo_dia, p_perguntas: perguntas, p_motivo: a.motivo ?? "" });
     if (g.error) return j({ ok: false, erro: g.error.message }, 500);
     return j({ ok: true, dia: d, nota: a.analise?.nota_conteudo ?? null, comentario: a.analise?.comentario_para_ela ?? "", perguntas: perguntas.length });

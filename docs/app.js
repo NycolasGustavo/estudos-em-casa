@@ -8,7 +8,10 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 const fmtN = n => (Math.round(Number(n) * 10) / 10).toFixed(1).replace(".", ",");
 // Faixas de nota (2027): azul 9,5 a 10 · verde 8,5 a 9,4 · amarelo 7,0 a 8,4 · vermelho abaixo de 7
 const faixaNota = n => n >= 9.5 ? "azul" : n >= 8.5 ? "ok" : n >= 7 ? "warn" : "bad";
-const clsNota = n => "s-" + faixaNota(n);
+// as cores de nota ficam só com os adultos; para ela a nota vem com um nome ("Na meta", "Quase lá")
+const semCorDeNota = () => !!(sess && sess.papel !== "adulto");
+const clsNota = n => semCorDeNota() ? "s-neutra" : "s-" + faixaNota(n);
+const nomeNota = n => window.VIDA ? VIDA.nomeNota(n) : "";
 const COR_FAIXA = { azul: "var(--top)", ok: "var(--ok)", warn: "var(--sun)", bad: "var(--bad)" };
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const dataBR = s => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).split("-"); return d ? `${d}/${m}` : s; };
@@ -169,7 +172,7 @@ function semanaISO(s) {
 }
 function anel(n) {
   const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, n / 10));
-  const cor = COR_FAIXA[faixaNota(n)];
+  const cor = semCorDeNota() ? "var(--accent)" : COR_FAIXA[faixaNota(n)];
   return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="65" cy="65" r="${r}" fill="none" stroke="${cor}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 65 65)"/><text x="65" y="75" text-anchor="middle" font-family="Bricolage Grotesque, Figtree, sans-serif" font-size="32" font-weight="600" fill="currentColor">${fmtN(n)}</text></svg>`;
 }
 
@@ -231,9 +234,15 @@ function falar(texto, lang = "pt-BR") {
 }
 function pararFala() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } }
 
+/* escola em 2027: férias até 10/02 e aulas de manhã a partir de 11/02 */
+const FIM_AULAS_2026 = "2026-12-19", VOLTA_AULAS = "2027-02-11";
+const gradeDe = iso => iso < FIM_AULAS_2026 ? (AULAS[new Date(iso + "T12:00:00").getDay()] || []) : iso < VOLTA_AULAS ? [] : ((((cache.aluna || {}).vida || {}).grade || {})[new Date(iso + "T12:00:00").getDay()] || []);
 /* widget da aula de hoje */
 function infoAula(agora = new Date()) {
-  const dia = agora.getDay(), iso = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10), aulas = ehFeriado(iso) ? null : AULAS[dia];
+  const iso = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (iso >= FIM_AULAS_2026) { const fds = agora.getDay() % 6 === 0, folga = iso < VOLTA_AULAS || fds || ehFeriado(iso);
+    return { titulo: iso < VOLTA_AULAS ? "Férias" : folga ? "Sem aula hoje" : gradeDe(iso).join(" e ") || "Aula de manhã", linha: iso < VOLTA_AULAS ? "As aulas voltam em 11/02" : folga ? "Aproveite o dia" : "Escola de manhã", estado: "folga", aulas: [] }; }
+  const dia = agora.getDay(), aulas = ehFeriado(iso) ? null : AULAS[dia];
   const min = agora.getHours() * 60 + agora.getMinutes(), ini = 13 * 60 + 15, fim = 17 * 60 + 15;
   if (!aulas) {
     let d = new Date(agora); do { d.setDate(d.getDate() + 1); } while (!AULAS[d.getDay()]);
@@ -247,6 +256,7 @@ function infoAula(agora = new Date()) {
   return { titulo: aulas.join(" e "), linha, estado, aulas };
 }
 function widgetAula() {
+  if (window.VIDA && VIDA.ativa(cache.aluna)) return VIDA.relogio();
   const a = infoAula();
   return `<div class="aula-w ${a.estado}" id="aula-w" tabindex="0">${ico("escola", 26)}<div><span class="aw-k">${a.estado === "folga" ? "Escola" : "Aula de hoje · 13:15 às 17:15"}</span><b>${esc(a.titulo)}</b><span class="aw-l">${esc(a.linha)}</span></div>
     <div class="aw-tip" role="tooltip"><b>${DIAS[new Date().getDay()]}</b>${a.aulas.length ? a.aulas.map(x => `<div>${esc(x)}</div>`).join("") + "<div class='muted small'>13:15 às 17:15</div>" : `<div class="muted small">${esc(a.linha)}</div>`}</div></div>`;
@@ -269,7 +279,7 @@ function cartaoNota(n) {
   const corpo = `<div class="mundo" style="--w:${m.cor}">${ico(m.ico, 26)}<b>${m.nome}</b></div>
     <div class="nc-l"><div class="row" style="gap:6px"><span class="mchip" style="--mc:${corMat(n.materia)}">${esc(n.materia)}</span><span class="tam ${n.grande ? "g" : "p"}">${n.grande ? "Avaliação grande" : "Atividade pequena"}</span></div>
     <b class="nc-t">${esc(n.titulo || tipoCurto(n.tipo))}</b><span class="muted small">${tipoCurto(n.tipo)} · ${dataBR(n.data)}${n.total ? ` · ${n.acertos} de ${n.total}` : ""}</span>${n.comentario ? `<span class="small nc-c">“${esc(n.comentario)}”</span>` : ""}</div>
-    <span class="score ${clsNota(n.nota)}">${fmtN(n.nota)}</span>`;
+    <span class="score ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`;
   return n.tentativa ? `<a class="ncard" style="--w:${m.cor}" href="#/resultado/${encodeURIComponent(n.tentativa)}">${corpo}</a>` : `<div class="ncard" style="--w:${m.cor}">${corpo}</div>`;
 }
 function cartaoProva(p) {
@@ -340,7 +350,7 @@ function acaoItem(d, it) {
   if (it.acao === "pausa") return `<a class="btn" href="#/pausa/${encodeURIComponent(it.id)}">Fazer a pausa</a>`;
   if (it.acao === "conversa") {
     if (sess.papel === "adulto") return `<span class="trava">A conversa aparece no painel</span>`;
-    if (new Date().getHours() < ABRE_CONVERSA) return `<span class="trava">${ico("cadeado", 18)} Abre às ${ABRE_CONVERSA}h</span>`;
+    if (new Date().getHours() < horaConversa(d)) return `<span class="trava">${ico("cadeado", 18)} Abre às ${horaConversa(d)}h</span>`;
     return `<a class="btn" href="#/conversa/${encodeURIComponent(it.id)}">${ico("som", 18)} Conversar</a>`;
   }
   if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap"><a class="btn" href="#/meensina/${encodeURIComponent(it.id)}">${ico("som", 18)} ${sess.papel === "adulto" ? "Testar" : "Explicar"}</a>${sess.papel !== "adulto" ? `<a class="muted small" href="#/ensina?item=${encodeURIComponent(it.id)}">ou gravar vídeo</a>` : ""}</span>`;
@@ -355,7 +365,7 @@ function linhaItem(d, dia, it, i, ativo, depoisPausa) {
   if (st === "feito") botao = `<span class="feito">${ico("check", 18)} Feito</span>`;
   else if (travaReq && st !== "bloqueado") botao = `<span class="trava">${ico("cadeado", 18)} Abre quando você passar do nível anterior</span>`;
   else if (st === "bloqueado") botao = `<span class="trava">${ico("cadeado", 18)} Abre ${DCURTO[diaSem(dia)].toLowerCase()} ${dataBR(dia)}</span>`;
-  else if (it.acao === "conversa" && st === "atrasado") botao = `<span class="trava">Não foi feita</span>`;
+  else if (it.acao === "conversa" && st === "atrasado") botao = `<span class="trava">Já passou</span>`;
   else if (depoisPausa) botao = `<span class="trava">${ico("cadeado", 18)} Depois da pausa</span>`;
   else botao = acaoItem(d, it);
   return `<div class="item ${st === "feito" ? "ok" : ""} ${st === "bloqueado" ? "lock" : ""} ${ativo ? "ativo" : ""}"><div class="inum">${st === "feito" ? ico("check", 20) : st === "bloqueado" ? ico("cadeado", 18) : i + 1}</div>
@@ -388,13 +398,16 @@ function bauPronto(d, dia) {
   return p.itens.filter(it => !foraManha(it)).every(it => itemFeito(d, p, it) || descartado(d, it));
 }
 const ABRE_CONVERSA = 17;
+const horaConversa = d => window.VIDA && d && VIDA.ativa(d) ? Math.ceil(parseFloat(String(d.vida.conversaHora || "14:00").replace(":", ".")) ) : ABRE_CONVERSA;
 function itensDoDia(d, dia) {
   const p = d.plano.find(x => x._id === dia); const its = p && p.itens ? p.itens.slice() : [];
   const h = d.hoje || hoje();
   // conversa da escola: todo dia de aula (seg a sex) com plano, abre às 17h
   const ds = diaSem(dia);
   const fer = emFerias(d, dia) && its.length;
-  if (its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa") && !(fer && feriasCfg(d).semConversa)) {
+  const vida = !!(window.VIDA && VIDA.ativa(d, dia)), aulaVida = vida && VIDA.temAula(d, dia);
+  if (aulaVida && !its.some(it => it.acao === "conversa")) its.unshift({ id: dia + "-conversa", acao: "conversa", momento: "conversa", minutos: 5, titulo: "Como foi a escola hoje?", descricao: "Conte o que você aprendeu na aula. São no máximo 5 perguntas." });
+  if (!vida && its.length && ds >= 1 && ds <= 5 && dia >= "2026-11-09" && !its.some(it => it.acao === "conversa") && !(fer && feriasCfg(d).semConversa)) {
     const conv = { id: dia + "-conversa", acao: "conversa", momento: "conversa", minutos: 7, titulo: "Como foi a escola hoje?", descricao: "Conte para a mini Isabella o que você aprendeu na aula. Pense antes de falar e responda em 2 ou 3 frases. Abre às 17h." };
     const im = its.findIndex(it => it.acao === "meensina");
     if (im >= 0) its.splice(im, 0, conv); else its.push(conv);
@@ -402,7 +415,7 @@ function itensDoDia(d, dia) {
   const tarde = () => { const i = its.findIndex(foraManha); return i < 0 ? its.length : i; };
   if (dia === h && its.length && ((d.erros && d.erros.devidos > 0) || d.feitos.includes(h + "-erros"))) {
     if (fer) its.splice(tarde(), 0, { id: h + "-erros", momento: "revanche", titulo: "Revanche", descricao: "Os erros desta ilha voltaram. Vença até 5 deles!", minutos: 5, acao: "erros", revanche: true });
-    else its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
+    else if (!vida || its.length < 3) its.splice(Math.min(1, its.length), 0, { id: h + "-erros", momento: "aquecimento", titulo: "Revisar meus erros", descricao: "Questões que você errou antes e voltaram para você vencer.", minutos: 5, acao: "erros" });
   }
   if (fer && !its.some(it => it.acao === "bau")) its.splice(tarde(), 0, { id: dia + "-bau", momento: "bau", titulo: "Abrir o baú do dia", descricao: "Termine as fases e o baú abre com uma surpresa.", minutos: 2, acao: "bau" });
   return its;
@@ -950,6 +963,7 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
 
 /* ---------- Hoje ---------- */
 function abaHoje(d) {
+  const nova = window.VIDA && VIDA.ativa(d) ? seguro(() => VIDA.home(d)) : ""; if (nova) return nova; // se a tela nova falhar, a antiga continua
   const h = d.hoje || hoje();
   const plano0 = d.plano.find(p => p._id === h);
   const plano = plano0 ? Object.assign({}, plano0, { itens: itensDoDia(d, h) }) : null;
@@ -997,7 +1011,7 @@ function minhaSemana(d) {
     const feitos = its.filter(it => itemFeito(d, p, it)).length;
     const lista = its.map(it => {
       const st = estadoItem(d, dia, it);
-      const ic = st === "feito" ? ico("check", 15) : st === "bloqueado" ? ico("cadeado", 14) : st === "atrasado" ? "!" : st === "descartado" ? "–" : "•";
+      const ic = st === "feito" ? ico("check", 15) : st === "bloqueado" ? ico("cadeado", 14) : st === "atrasado" ? (window.VIDA && VIDA.ativa(d) ? "·" : "!") : st === "descartado" ? "–" : "•";
       const tit = `<span class="si-ic">${ic}</span><span class="si-t">${esc(it.titulo)}</span>`;
       const pode = (st === "hoje" || st === "atrasado") && (it.provaId || it.acao === "tabuada" || it.acao === "pare" || it.acao === "gravar" || it.acao === "ler" || (it.acao === "video" && it.yt));
       const href = it.provaId ? `#/prova/${encodeURIComponent(it.provaId)}` : it.acao === "video" ? urlVideo(it.yt, it.id) : it.acao === "tabuada" ? `#/tabuada/${encodeURIComponent(it.id)}` : it.acao === "pare" ? `#/pare/${encodeURIComponent(it.id)}` : urlLer(it);
@@ -1034,7 +1048,7 @@ function cadernoAgenda(d) {
     return `<li class="cd-i t-${f.tinta}"><span class="cd-txt">${f.html}</span>${a.confirmado ? `<span class="cd-visto" title="Um adulto já viu">visto</span>` : `<span class="cd-esp" title="Esperando um adulto ver">aguardando visto</span>`}${pode ? `<button class="cd-apagar" data-agdel="${esc(a.id)}" title="Apagar esta anotação">apagar</button>` : ""}</li>`; };
   const dia = (dt, itens, ativa) => `<div class="cd-dia ${ativa ? "" : "passou"}"><div class="cd-data"><b>${dt.slice(8, 10)}</b><span>${DCURTO[diaSem(dt)].toLowerCase()}</span></div><div class="cd-corpo"><span class="cd-quando">${ativa ? quando(diasAte(dt)) : "já passou"}</span><ul>${itens.map(a => entrada(a, ativa)).join("")}</ul></div></div>`;
   const mes = MESES[+h.slice(5, 7) - 1];
-  return `<aside class="caderno"><div class="cad-capa"><span class="cad-etq">Minha agenda · 4º ano</span></div><div class="cad-espiral" aria-hidden="true"></div>
+  return `<aside class="caderno"><div class="cad-capa"><span class="cad-etq">Minha agenda · ${h < "2027-01-01" ? "4º" : "5º"} ano</span></div><div class="cad-espiral" aria-hidden="true"></div>
     <div class="cad-folha">
       <div class="cad-mes">${mes} <small>${h.slice(0, 4)}</small></div>
       ${Object.keys(porDia).sort().map(dt => dia(dt, porDia[dt], true)).join("") || `<p class="cad-vazio">Nada anotado ainda. Ouviu a professora falar de prova, trabalho, dever ou recado? Escreva aqui embaixo!</p>`}
@@ -1054,23 +1068,25 @@ function abaAulas(d) {
   const dias = [0, 1, 2, 3, 4].map(i => addDias(ini, i));
   const rot = (m, t, s) => `<div class="ag-rot" style="--w:${m === "casa" ? "var(--casa)" : "var(--escola)"}">${ico(m, 20)}<b>${t}</b>${s ? `<span>${s}</span>` : ""}</div>`;
   const head = dias.map(x => `<div class="ag-head ${x === h ? "hoje" : ""}"><b>${DIAS[diaSem(x)]}</b><span>${dataBR(x)}${x === h ? " · hoje" : ""}</span></div>`).join("");
-  const aulas = dias.map(x => `<div class="ag-cel ${x === h ? "hoje" : ""}">${AULAS[diaSem(x)].map(a => `<div class="gaula" style="--mc:${corMat(a.split(" ")[0])}">${esc(a)}</div>`).join("")}</div>`).join("");
-  const provas = dias.map(x => { const ag = d.agenda.filter(a => a.data === x); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${ag.map(a => `<div class="ag-ev" style="--mc:${corMat(a.materia)}"><b>${esc(a.tipo)}</b><span>${esc(a.materia)}</span>${a.conteudo ? `<small>${esc(a.conteudo)}</small>` : ""}</div>`).join("") || `<span class="vazio">—</span>`}</div>`; }).join("");
+  const aulas = dias.map(x => `<div class="ag-cel ${x === h ? "hoje" : ""}">${gradeDe(x).map(a => `<div class="gaula" style="--mc:${corMat(a.split(" ")[0])}">${esc(a)}</div>`).join("")}</div>`).join("");
+  const evs = x => (d.eventos && window.VIDA && VIDA.ativa(d) ? VIDA.eventosEm(Object.assign({}, d, { agenda: [] }), x) : []).map(e => ({ tipo: e.titulo, materia: e.hora || e.tipo || "", conteudo: e.levar ? "Levar: " + e.levar : "" }));
+  const provas = dias.map(x => { const ag = d.agenda.filter(a => a.data === x); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${ag.concat(evs(x)).map(a => `<div class="ag-ev" style="--mc:${corMat(a.materia)}"><b>${esc(a.tipo)}</b><span>${esc(a.materia)}</span>${a.conteudo ? `<small>${esc(a.conteudo)}</small>` : ""}</div>`).join("") || `<span class="vazio">—</span>`}</div>`; }).join("");
   const nomeMom = it => MOMENTO[it.momento] ? MOMENTO[it.momento][0].split(" · ")[0] : (it.momento || "");
-  const casa = dias.map(x => { const its = d.plano.find(y => y._id === x) ? itensDoDia(d, x) : MANHA[diaSem(x)].map(([k, v]) => ({ titulo: v, momento: k })); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${its.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("")}</div>`; }).join("");
+  const casa = dias.map(x => { const its = d.plano.find(y => y._id === x) ? itensDoDia(d, x) : x >= FIM_AULAS_2026 ? [] : MANHA[diaSem(x)].map(([k, v]) => ({ titulo: v, momento: k })); return `<div class="ag-cel ${x === h ? "hoje" : ""}">${its.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("")}</div>`; }).join("");
   const fds = [5, 6].map(i => addDias(ini, i)).map(x => { const p = d.plano.find(y => y._id === x); return `<div class="panel stack"><h3>${DIAS[diaSem(x)]} · ${dataBR(x)}</h3>${p ? p.itens.map(it => `<div class="gm"><span>${esc(nomeMom(it))}</span><b>${esc(it.titulo)}</b></div>`).join("") : `<span class="muted">${diaSem(x) === 0 ? "Descanso. Só 10 minutos com um adulto para olhar a semana." : "Simulado ou prova e um pouco de livro."}</span>`}</div>`; }).join("");
   return `<div class="agenda-lay"><div class="stack">
-     <div class="row between"><p class="muted" style="margin:0">Escola à tarde, das <b>13:15 às 17:15</b>. De manhã, em casa, você estuda para chegar afiada.</p>${navSemana(ini)}</div>
+     <div class="row between"><p class="muted" style="margin:0">${dias[0] < FIM_AULAS_2026 ? "Escola à tarde, das <b>13:15 às 17:15</b>. De manhã, em casa, você estuda para chegar afiada." : dias[4] < VOLTA_AULAS ? "Férias! As aulas do 5º ano começam em <b>11/02</b>." : "Escola de manhã. À tarde, em casa: conversa da aula, dever e estudo."}</p>${navSemana(ini)}</div>
      <div class="agrid"><div></div>${head}
-       ${rot("escola", "Aulas", "13:15 às 17:15")}${aulas}
-       ${rot("escola", "Provas e trabalhos", "da sua agenda")}${provas}
-       ${rot("casa", "De manhã", "45 minutos")}${casa}</div>
+       ${rot("escola", "Aulas", dias[0] < FIM_AULAS_2026 ? "13:15 às 17:15" : "de manhã")}${aulas}
+       ${rot("escola", "Compromissos", "provas, trabalhos e calendário")}${provas}
+       ${rot("casa", "Estudo em casa", "até 45 minutos")}${casa}</div>
      <div class="grid2">${fds}</div></div>
    ${cadernoAgenda(d)}</div>`;
 }
 
 /* ---------- gráfico com datas no eixo x ---------- */
 function fundoFaixas(Y, x, w) {
+  if (semCorDeNota()) return "";
   return [[0, 7, "bad", .06], [7, 8.5, "warn", .12], [8.5, 9.5, "ok", .12], [9.5, 10, "azul", .16]]
     .map(([de, ate, f, op]) => `<rect x="${x}" y="${Y(ate)}" width="${w}" height="${Y(de) - Y(ate)}" fill="${COR_FAIXA[f]}" opacity="${op}"/>`).join("");
 }
@@ -1254,7 +1270,7 @@ function manchete(grupos, meta = 8.5) {
     const u = ws[ws.length - 1], a = ws[ws.length - 2], m = u.por[gi].m, lugar = g.nome === "Escola" ? "na escola" : "em casa";
     const quando = u.s === segundaDe(hoje()) ? "Nesta semana" : `Na semana de ${dataBR(u.s).slice(0, 5)}`;
     const comp = a ? (m > a.por[gi].m + .2 ? `, subiu de ${fmtN(a.por[gi].m)}` : m < a.por[gi].m - .2 ? `, caiu de ${fmtN(a.por[gi].m)}` : ", igual à semana anterior") : "";
-    const est = m >= 9.5 ? "excelente, na faixa azul" : m >= meta ? "na meta" : m >= 7 ? "perto da meta" : "abaixo de 7: hora de reforçar";
+    const est = nomeNota(m).toLowerCase();
     return `${quando}, ${lugar}: <b>${fmtN(m)}</b> (${est}${comp})`;
   }).filter(Boolean);
   return frases.length ? frases.join(". ") + "." : "Minhas notas por semana";
@@ -1277,10 +1293,10 @@ function todasNotas(d) {
   return L.filter(n => !isNaN(n.nota)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
 }
 const SERIES_NOTA = [
-  { k: "escola-prova", origem: "escola", classe: "prova", nome: "Provas da escola", curto: "Provas escola", cor: "#2F55C9", tracejado: false, forma: "circulo" },
-  { k: "escola-atividade", origem: "escola", classe: "atividade", nome: "Atividades da escola", curto: "Ativ. escola", cor: "#2F55C9", tracejado: true, forma: "quadrado" },
-  { k: "casa-prova", origem: "casa", classe: "prova", nome: "Provas e simulados de casa", curto: "Provas casa", cor: "#1E8A5A", tracejado: false, forma: "circulo" },
-  { k: "casa-atividade", origem: "casa", classe: "atividade", nome: "Atividades de casa", curto: "Ativ. casa", cor: "#1E8A5A", tracejado: true, forma: "quadrado" }
+  { k: "escola-prova", origem: "escola", classe: "prova", nome: "Provas da escola", curto: "Provas escola", cor: "var(--n-escola)", tracejado: false, forma: "circulo" },
+  { k: "escola-atividade", origem: "escola", classe: "atividade", nome: "Atividades da escola", curto: "Ativ. escola", cor: "var(--n-escola)", tracejado: true, forma: "quadrado" },
+  { k: "casa-prova", origem: "casa", classe: "prova", nome: "Provas e simulados de casa", curto: "Provas casa", cor: "var(--n-casa)", tracejado: false, forma: "circulo" },
+  { k: "casa-atividade", origem: "casa", classe: "atividade", nome: "Atividades de casa", curto: "Ativ. casa", cor: "var(--n-casa)", tracejado: true, forma: "quadrado" }
 ];
 const amostra = s => `<svg width="34" height="12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" stroke="${s.cor}" stroke-width="2.5" ${s.tracejado ? 'stroke-dasharray="5 3"' : ""}/>${s.forma === "quadrado" ? `<rect x="13" y="2" width="8" height="8" rx="2" fill="${s.cor}"/>` : `<circle cx="17" cy="6" r="4" fill="${s.cor}"/>`}</svg>`;
 function abaNotas(d) {
@@ -1295,22 +1311,22 @@ function abaNotas(d) {
     const tend = u != null && ant != null ? (u > ant + .2 ? `<span class="tend up">▲ subiu</span>` : u < ant - .2 ? `<span class="tend down">▼ caiu</span>` : `<span class="tend">= igual</span>`) : "";
     return `<button class="ntile ${visivel(s) ? "on" : ""}" data-nver="${s.k}" style="--w:${s.cor}"><span class="nt-h">${amostra(s)}${s.nome}</span><b class="${m != null ? clsNota(m) : ""}">${m != null ? fmtN(m) : "–"}</b><span class="nt-r">${a.length} nota${a.length === 1 ? "" : "s"}${u != null ? ` · última ${fmtN(u)}` : ""} ${tend}</span></button>`;
   }).join("");
-  const grupos = [["escola", "Escola", "var(--escola)"], ["casa", "Casa", "var(--casa)"]].map(([o, nome, cor]) => ({ nome, cor,
+  const grupos = [["escola", "Escola", "var(--n-escola)"], ["casa", "Casa", "var(--n-casa)"]].map(([o, nome, cor]) => ({ nome, cor,
     pts: SERIES_NOTA.filter(s => s.origem === o && visivel(s)).flatMap(s => de(s).map(n => ({ x: n.data, y: n.nota, prova: s.classe === "prova", rotulo: n.titulo || n.tipo }))) }));
   const barras = [...new Set(notas.map(n => n.materia))].map(m => {
     const e = med(notas.filter(n => n.materia === m && n.origem === "escola")), c = med(notas.filter(n => n.materia === m && n.origem === "casa"));
     const bar = (v, cor, rot) => `<div class="mb-l"><span>${rot}</span><div class="mb-t"><i style="width:${v != null ? v * 10 : 0}%;background:${cor}"></i><em style="left:85%"></em></div><b>${v != null ? fmtN(v) : "–"}</b></div>`;
-    return `<div class="mb"><b style="color:${corMat(m)}">${esc(m)}</b>${bar(e, "#2F55C9", "Escola")}${bar(c, "#1E8A5A", "Casa")}</div>`;
+    return `<div class="mb"><b style="color:${corMat(m)}">${esc(m)}</b>${bar(e, "var(--n-escola)", "Escola")}${bar(c, "var(--n-casa)", "Casa")}</div>`;
   }).join("") || `<p class="muted small">Sem notas ainda.</p>`;
   const VER = [["todas", "Todas"], ["prova", "Só provas"], ["atividade", "Só atividades"], ["escola", "Só escola"], ["casa", "Só casa"]];
-  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted small">Notas de 0 a 10 · meta 8,5 · abaixo de 7 = hora de reforçar</span></div>
+  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted small">Notas de 0 a 10 · meta 8,5</span></div>
    <div class="ntiles">${tiles}</div>
    <div class="notas-grid"><section class="panel stack"><div class="row between"><span class="muted small" style="font-weight:700;letter-spacing:.02em">MINHAS NOTAS SEMANA A SEMANA</span><div class="seg">${VER.map(([k, t]) => `<button data-nver="${k}" class="${notasVer === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
       <h3 style="margin:0;line-height:1.3">${manchete(grupos)}</h3>
-      <div class="leg-sem"><span><i style="background:var(--escola)"></i>Escola</span><span><i style="background:var(--casa)"></i>Casa</span><span><i class="tr"></i>meta 8,5</span></div><p class="muted small" style="margin:0">Cada barra é a <b>média da semana</b>. Barra apagada = média abaixo de 7. Passe o dedo ou o mouse na barra para ver cada nota.</p>
-      ${graficoHistoria(grupos)}</section>
+      <div class="leg-sem"><span><i style="background:var(--n-escola)"></i>Escola</span><span><i style="background:var(--n-casa)"></i>Casa</span><span><i class="tr"></i>meta 8,5</span></div><p class="muted small" style="margin:0">Cada ponto é a <b>média da semana</b>. A linha mostra se você está subindo. Passe o dedo ou o mouse no ponto para ver.</p>
+      ${graficoTempo(grupos.map((g, i) => ({ nome: g.nome, curto: g.nome, cor: g.cor, forma: i ? "quadrado" : "circulo", pts: semanasDe([g], 14).map(w => ({ x: w.s, y: w.por[0].m, rotulo: "média da semana" })) })), { altura: 290 })}</section>
     <section class="panel stack"><h3>Média por matéria</h3><p class="muted small" style="margin:0">Todas as notas. A risquinha é a meta 8,5.</p>${barras}</section></div>
-   <section class="panel stack"><h3>Todas as notas</h3><div class="nlist">${notas.map(n => { const s = SERIES_NOTA.find(x => x.origem === n.origem && x.classe === n.classe); const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${amostra(s)} ${esc(n.materia)} · ${esc(n.tipo)}${n.classe === "prova" ? " · vale nota" : ""}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}</span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; }).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div></section>`;
+   <section class="panel stack"><h3>Todas as notas</h3><div class="nlist">${notas.map(n => { const s = SERIES_NOTA.find(x => x.origem === n.origem && x.classe === n.classe); const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--n-${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${amostra(s)} ${esc(n.materia)} · ${esc(n.tipo)}${n.classe === "prova" ? " · vale nota" : ""}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; }).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div></section>`;
 }
 
 /* ---------- recompensa da semana ---------- */
@@ -1546,6 +1562,7 @@ function ligarAluna(d) {
   const exec = async (acao, dados, msg, b) => { if (b) b.disabled = true; try { await api(acao, dados); toast(msg); render(); return true; } catch (e) { toast(e.message); if (b) b.disabled = false; return false; } };
   corpo.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (window.VIDA && VIDA.ativa(d) && VIDA.clique(b, d, () => { if (rota().slice(-1)[0] === undefined || rota().slice(-1)[0] === "hoje") corpo.innerHTML = abaHoje(d); })) return;
     if (b.dataset.dever) { return exec("deverFeito", { id: b.dataset.dever }, "Anotado! Um adulto vai conferir.", b); }
     if (b.dataset.resgPede) { resgArmado = b.dataset.resgPede; cache.aluna = d; corpo.innerHTML = abaBanco(d); return; }
     if (b.dataset.resgCancela) { resgArmado = null; corpo.innerHTML = abaBanco(d); return; }
@@ -1686,11 +1703,13 @@ async function analisarConversaIA(dia) {
 function perguntasConversa(d, h) {
   const pers = d && d.conversaPerguntas && Array.isArray(d.conversaPerguntas.perguntas) ? d.conversaPerguntas.perguntas.filter(x => x && x.pergunta) : [];
   const extras = (d && Array.isArray(d.conversaExtras) ? d.conversaExtras : []).filter(x => x && x.pergunta).slice(0, 3).map(x => ({ pergunta: String(x.pergunta), materia: x.materia || "", tipo: x.tipo || "extra", dever: x.dever || "" }));
-  const junta = L => [L[0], ...extras, ...L.slice(1)].filter(Boolean).slice(0, 9);
+  // em 2027 a conversa tem no máximo 5 perguntas: abertura, uma pendência, as aulas e as duas do fim
+  const junta = L => h >= VOLTA_AULAS && L.length > 3 ? [L[0], ...extras.slice(0, 1), ...L.slice(1, -2)].slice(0, 3).concat(L.slice(-2)) : [L[0], ...extras, ...L.slice(1)].filter(Boolean).slice(0, 9);
   if (pers.length) return { lista: junta(pers.slice(0, 8).map(x => ({ pergunta: String(x.pergunta), materia: x.materia || "", tipo: x.tipo || "personalizada" }))), personalizadas: true };
-  const ds = diaSem(h), mats = (AULAS[ds] || []).filter(m => m !== "Disciplinar");
+  const grade = gradeDe(h), curto = h >= VOLTA_AULAS, mats = grade.filter(m => m !== "Disciplinar");
   const L = [{ tipo: "abertura", pergunta: "Oi! Como foi o seu dia na escola? Me conta qual foi a melhor parte." }];
-  if ((AULAS[ds] || []).includes("Disciplinar")) L.push({ tipo: "aula", materia: "Disciplinar", pergunta: "Na aula da professora regente, qual matéria vocês estudaram? O que ela ensinou? Me explica como se eu não soubesse." });
+  if (curto && !grade.length) L.push({ tipo: "aula", pergunta: "Escolha uma aula de hoje. O que a professora ensinou? Me explica como se eu não soubesse." });
+  if (grade.includes("Disciplinar")) L.push({ tipo: "aula", materia: "Disciplinar", pergunta: "Na aula da professora regente, qual matéria vocês estudaram? O que ela ensinou? Me explica como se eu não soubesse." });
   mats.forEach(m => {
     L.push({ tipo: "aula", materia: m, pergunta: `Na aula de ${m}, o que vocês fizeram hoje? Me explica como se eu não soubesse.` });
     if (m === "Matemática") L.push({ tipo: "detalhe", materia: m, pergunta: "Me diga uma conta que vocês fizeram, com os números (por exemplo: 36 × 27 = 972). Como se resolve?" });
@@ -1726,7 +1745,7 @@ async function telaConversa(itemId) {
   let d = null; try { d = cache.aluna || (cache.aluna = await api("inicioAluna")); } catch (e) { }
   const h = (d && d.hoje) || hoje();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const PENSE = 10, LIM = 60, MAX_SEG = 3;
+  const PENSE = 10, LIM = 60, MAX_SEG = h >= VOLTA_AULAS ? 0 : 3;
   const { lista, personalizadas } = perguntasConversa(d, h);
   const st = { i: -1, fase: "intro", fila: lista.slice(), resp: [], t0: Date.now(), faseT0: 0, texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, nSeg: 0, timer: null, salvo: false, qT0: 0 };
   const q = () => st.fila[st.i];
@@ -2125,6 +2144,7 @@ function lumiSilencio() {
 function textoVisivel(el) { return el ? String(el.innerText || "").replace(/\s+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500) : ""; }
 function agoraTexto(d) {
   try {
+    if (window.VIDA && VIDA.ativa(d)) { const s = VIDA.situacao(d, d.hoje); return s.atual ? `${s.atual.titulo} (${s.atual.hora})` : s.depois ? `tempo livre até ${s.depois.hora}, quando começa ${s.depois.titulo}` : "nada marcado até o fim do dia"; }
     const h = d.hoje || hoje(), seq = sequenciaDia(d, h), est = estudoFeito(d, h);
     const em = seq.find(s => s.r && s.r._ini && !s.r._feito); if (em) return "fazendo agora: " + em.r.titulo;
     const p = seq.find(s => s.estudo ? !est : !s.r._feito);
@@ -2175,7 +2195,8 @@ function lumiDockMonta() {
   el.innerHTML = `<div class="ld-painel" role="dialog" aria-label="Conversa com o Lumi" hidden>
       <div class="ld-top"><div><b>Lumi</b><span class="ld-st">Seu copiloto de estudos</span></div><button type="button" class="ld-icone ld-mudo" aria-label="Som do Lumi">${ICO_SOM(LD.mudo)}</button><button type="button" class="ld-icone ld-x" aria-label="Fechar">×</button></div>
       <div class="ld-msgs" aria-live="polite"></div>
-      <div class="ld-sug"><button type="button" data-sug="O que eu faço agora?">O que eu faço agora?</button><button type="button" data-sug="Me ajuda a pensar nesta atividade?">Me ajuda a pensar</button><button type="button" data-sug="Me conta uma curiosidade?">Uma curiosidade</button></div>
+      <div class="ld-aviso" hidden>Aqui você pode falar do que está sentindo. O Nycolas e a Graziela podem ler, para cuidar de você.</div>
+      <div class="ld-sug"><button type="button" data-assunto="ajuda" class="on">Me ajuda</button><button type="button" data-assunto="desabafo">Desabafo</button><button type="button" data-sug="O que eu faço agora?">O que eu faço agora?</button></div>
       <form class="ld-form"><button type="button" class="ld-mic" aria-label="Falar com o Lumi">${ICO_MIC}</button><input class="ld-in" maxlength="400" autocomplete="off" placeholder="Fale ou escreva para o Lumi"><button class="ld-env" aria-label="Enviar">${ICO_ENV}</button></form>
     </div>
     <div class="ld-bal" hidden><p></p><button type="button" class="ld-icone ld-balx" aria-label="Fechar">×</button></div>
@@ -2188,7 +2209,7 @@ function lumiDockMonta() {
   $(".ld-mudo", el).onclick = () => { LD.mudo = !LD.mudo; store.set("lumi-mudo", LD.mudo); $(".ld-mudo", el).innerHTML = ICO_SOM(LD.mudo); if (LD.mudo && LD.calar) LD.calar(); };
   $(".ld-mic", el).onclick = () => { if (LD.ouv) LD.ouv.parar(); else lumiOuvir(); };
   $(".ld-form", el).onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ""; lumiEnviar(t, { voz: false }); };
-  $(".ld-sug", el).onclick = e => { const b = e.target.closest("[data-sug]"); if (b) lumiEnviar(b.dataset.sug, { voz: false }); };
+  $(".ld-sug", el).onclick = e => { const as = e.target.closest("[data-assunto]"); if (as) return lumiAssunto(as.dataset.assunto); const b = e.target.closest("[data-sug]"); if (b) lumiEnviar(b.dataset.sug, { voz: false }); };
   $(".ld-bal", el).onclick = e => { if (e.target.closest(".ld-balx")) { $(".ld-bal", el).hidden = true; return; } abrePainel(); };
   $(".ld-msgs", el).onclick = e => { const a = e.target.closest("[data-ir]"); if (a) { fechaPainel(); location.hash = a.dataset.ir; } };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && LD.aberto) fechaPainel(); });
@@ -2196,6 +2217,14 @@ function lumiDockMonta() {
   function fechaPainel() { LD.aberto = false; painel.hidden = true; el.classList.remove("aberto"); if (LD.ouv) LD.ouv.cancelar(); LD.ouv = null; lumiEstado("oi"); }
   LD.abrePainel = abrePainel;
 }
+// "Me ajuda" (dúvidas) ou "Desabafo" (o Lumi só escuta e acolhe)
+function lumiAssunto(a) {
+  if (!LD.el) return; LD.assunto = a;
+  LD.el.querySelectorAll("[data-assunto]").forEach(b => b.classList.toggle("on", b.dataset.assunto === a));
+  $(".ld-aviso", LD.el).hidden = a !== "desabafo";
+  $(".ld-in", LD.el).placeholder = a === "desabafo" ? "Fale ou escreva o que está sentindo" : "Qual é a sua dúvida?";
+}
+function lumiAbrir(a) { lumiDockMonta(); LD.abrePainel(); lumiAssunto(a); $(".ld-in", LD.el).focus(); }
 function lumiEstado(s, st) {
   if (!LD.el) return;
   LD.orbe.estadoDe(s); LD.el.dataset.estado = s;
@@ -2237,7 +2266,7 @@ async function lumiEnviar(fala, { voz = false, gatilho = "" } = {}) {
   if (fala) lumiMsg("ela", fala);
   lumiEstado("pensando", "Pensando…");
   let r;
-  try { r = await chamaLumi({ acao: "conversar", fala, gatilho: gatilho || undefined, tela: lumiTela() }); }
+  try { r = await chamaLumi({ acao: "conversar", fala, gatilho: gatilho || undefined, assunto: LD.assunto === "desabafo" && fala ? "desabafo" : undefined, tela: lumiTela() }); }
   catch (e) {
     LD.ocupado = false; lumiEstado("preocupado", "Não consegui pensar agora");
     if (fala || LD.aberto) lumiMsg("lumi", e.message);
@@ -2308,8 +2337,8 @@ async function lumiRota(r) {
   const dia = hoje();
   if (!store.get("lumi-abrir-" + dia, false)) { store.set("lumi-abrir-" + dia, true); setTimeout(() => lumiGatilho("abrir"), 1500); return; }
   const d = cache.aluna;
-  const temConversa = d && (d.plano || []).some(p => p._id === dia && (p.itens || []).some(i => i.acao === "conversa"));
-  if (new Date().getHours() >= 17 && temConversa && !d.conversaHoje && !store.get("lumi-17h-" + dia, false)) { store.set("lumi-17h-" + dia, true); setTimeout(() => lumiGatilho("conversa"), 1500); }
+  const temConversa = d && (d.plano || []).some(p => p._id === dia && (p.itens || []).some(i => i.acao === "conversa")) || (d && window.VIDA && VIDA.ativa(d) && VIDA.temAula(d, dia));
+  if (new Date().getHours() >= horaConversa(d) && temConversa && !d.conversaHoje && !store.get("lumi-17h-" + dia, false)) { store.set("lumi-17h-" + dia, true); setTimeout(() => lumiGatilho("conversa"), 1500); }
 }
 
 /* ---------- Apresentação do Lumi (primeira vez): quem ele é, o que faz, teste do microfone e 4 perguntas ---------- */
@@ -3311,5 +3340,9 @@ async function telaVerProva(id) {
   window.addEventListener("hashchange", () => setTimeout(tenta, 300));
 })();
 
+if (window.VIDA) {
+  VIDA.init({ esc, ico, store, toast, api, fmtN, dataBR, diaSem, addDias, segundaDe, DIAS, ehFeriado, itensDoDia, itemFeito, descartado, linhaItem, todasNotas, cardMotivo, cardEstrelas, respiracao, lumiEvento, lumiAbrir, adulto: () => !!sess && sess.papel === "adulto" });
+  setInterval(() => { const d = cache.aluna, c = $("#corpo"); if (d && c && $(".v-lay") && VIDA.ativa(d) && VIDA.mudou(d) && !c.querySelector("details[open]")) c.innerHTML = abaHoje(d); }, 20000);
+}
 render();
 })();
