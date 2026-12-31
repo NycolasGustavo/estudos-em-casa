@@ -112,7 +112,7 @@ function telaLogin() {
   const agora = new Date(), aula = infoAula(agora);
   const saud = agora.getHours() < 12 ? "Bom dia" : agora.getHours() < 18 ? "Boa tarde" : "Boa noite";
   app.innerHTML = `<div class="login2"><section class="lg-arte">
-      <div class="lg-marca"><svg width="34" height="34" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#fff"/><path d="M6 9c3-1.5 5.5-1.5 8 0v11c-2.5-1.5-5-1.5-8 0zM22 9c-3-1.5-5.5-1.5-8 0v11c2.5-1.5 5-1.5 8 0z" fill="#2F55C9"/></svg><span>Estudos em Casa</span></div>
+      <div class="lg-marca"><svg width="34" height="34" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#fff"/><path d="M6 9c3-1.5 5.5-1.5 8 0v11c-2.5-1.5-5-1.5-8 0zM22 9c-3-1.5-5.5-1.5-8 0v11c2.5-1.5 5-1.5 8 0z" fill="#1D5FD1"/></svg><span>Estudos em Casa</span></div>
       <div class="lg-sol sol-dupla">${solSVG("fome", 0, 170)}${isaSVG("oi", 104)}</div>
       <h1>${saud}!</h1><p>A Sol e a mini Isabella estão esperando você para estudar.</p>
       <div class="lg-aula">${ico("escola", 18)}<span>${DIAS[agora.getDay()]} · ${aula.aulas.length ? `aula de ${esc(aula.titulo)} às 13:15` : esc(aula.linha)}</span></div>
@@ -177,7 +177,7 @@ function anel(n) {
 }
 
 /* ---------------- tela da aluna ---------------- */
-const MATCOR = { "Português": "#7A4FD6", "Matemática": "#D2632A", "PLE": "#A23E8C", "Inglês": "#C2413A", "Artes": "#B8860B", "Educação Física": "#8E5A2B", "Leitura": "#7A4FD6", "Disciplinar": "#0E7C86", "Informática": "#5E6483", "Geral": "#7A6A53" };
+const MATCOR = { "Português": "#7A4FD6", "Matemática": "#D2632A", "PLE": "#A23E8C", "Inglês": "#0B7F93", "Artes": "#B8860B", "Educação Física": "#8E5A2B", "Leitura": "#7A4FD6", "Disciplinar": "#0E7C86", "Informática": "#5E6483", "Geral": "#7A6A53" };
 const corMat = m => MATCOR[m] || "#5E6483";
 const ehGrande = t => /prova|simulado|olimp|trabalho/i.test(t || "");
 const ehCasa = t => /\(casa\)/i.test(t || "");
@@ -271,7 +271,7 @@ function concha(aba, titulo, corpo, d) {
   return `<div class="shell"><aside class="side"><a class="brand" href="${base}hoje"><svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="var(--accent)"/><path d="M6 9c3-1.5 5.5-1.5 8 0v11c-2.5-1.5-5-1.5-8 0zM22 9c-3-1.5-5.5-1.5-8 0v11c2.5-1.5 5-1.5 8 0z" fill="#fff"/></svg><span>Estudos<br>em Casa</span></a>
     <nav class="snav">${NAV.map(([k, l]) => `<a href="${base}${k}" class="${aba === k ? "on" : ""}">${ico(k)}<span>${l}</span></a>`).join("")}</nav>
     ${of ? `<a class="side-of" href="${base}hoje" title="Ofensiva: dias seguidos com todo o estudo feito">${chamaSVG(of.hojeOk || of.dias > 0, 26)}<b>${of.dias}</b><span>${of.dias === 1 ? "dia" : "dias"} de ofensiva</span></a>` : ""}<div class="side-foot">${sess.papel === "adulto" ? `<a class="btn ghost mini" href="painel.html">Painel dos adultos</a>` : ""}<span>${esc(sess.nome)}</span><button class="mini ghost" id="sair">Sair</button></div></aside>
-    <main class="main"><div class="mtop"><h1>${titulo}</h1>${widgetAula()}</div><div class="stack" id="corpo">${corpo}</div></main></div>`;
+    <main class="main">${aba === "hoje" && /v-hero/.test(corpo) ? "" : `<div class="mtop"><h1>${titulo}</h1>${widgetAula()}</div>`}<div class="stack" id="corpo">${corpo}</div></main></div>`;
 }
 
 function cartaoNota(n) {
@@ -356,7 +356,7 @@ function acaoItem(d, it) {
   if (it.acao === "meensina") return `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap"><a class="btn" href="#/meensina/${encodeURIComponent(it.id)}">${ico("som", 18)} ${sess.papel === "adulto" ? "Testar" : "Explicar"}</a>${sess.papel !== "adulto" ? `<a class="muted small" href="#/ensina?item=${encodeURIComponent(it.id)}">ou gravar vídeo</a>` : ""}</span>`;
   return `<button class="ghost" data-feito="${esc(it.id)}">Marcar feito</button>`;
 }
-const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · explique em voz alta", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#2F55C9"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"], fase1: ["Fase 1 · Matemática", "#2F55C9"], fase2: ["Fase 2 · Português ou Inglês", "#0E7C86"], revanche: ["Fase 3 · Revanche", "#C2413A"], bau: ["Baú do dia", "#B8860B"], chefao: ["Chefão da ilha", "#7A4FD6"] };
+const MOMENTO = { aquecimento: ["Aquecimento", "#B8860B"], frio: ["Revisão de ontem · sangue frio", "#0E7C86"], quente: ["Preparar a aula de hoje · sangue quente", "#D2632A"], missao: ["Missão do dia", "#7A4FD6"], video: ["Aula em vídeo · aprender", "#D2632A"], ingles: ["Inglês", "#0E7C86"], meensina: ["Me ensina · explique em voz alta", "#2F7D4F"], conversa: ["Depois da escola · conversa", "#1D5FD1"], pausa: ["Pausa ativa · mexa o corpo", "#2F7D4F"], recuperacao: ["Recuperação dos erros", "#B7791F"], prova: ["Prova · vale nota", "#C2413A"], simulado: ["Simulado · vale nota", "#C2413A"], extra: ["Extra", "#5E6483"], livro: ["Livro", "#5E6483"], escada: ["Escada da divisão · reforço", "#7A4FD6"], fase1: ["Fase 1 · Matemática", "#1D5FD1"], fase2: ["Fase 2 · Português ou Inglês", "#0E7C86"], revanche: ["Fase 3 · Revanche", "#C2413A"], bau: ["Baú do dia", "#B8860B"], chefao: ["Chefão da ilha", "#7A4FD6"] };
 function linhaItem(d, dia, it, i, ativo, depoisPausa) {
   const st = estadoItem(d, dia, it);
   const m = MOMENTO[it.momento] || ["Atividade", "#5E6483"];
@@ -492,7 +492,7 @@ function solSVG(humor, cheio = 0, tam = 150) {
     ${humor === "feliz" || humor === "comendo" ? `<circle cx="61" cy="68" r="5" fill="#F7B6C2" opacity=".8"/><circle cx="99" cy="68" r="5" fill="#F7B6C2" opacity=".8"/>` : ""}
     ${olhos}<path d="M77 64h6l-3 3.5z" fill="#E2687E"/>${boca}
     <path d="M52 66l-16-3M52 70l-15 3M108 66l16-3M108 70l15 3" stroke="#B8BDC9" stroke-width="1.5" stroke-linecap="round"/>
-    <g transform="translate(0,0)"><path d="M110 129h34l-4 13h-26z" fill="#2F55C9"/><rect x="113" y="${nivel}" width="28" height="${129 - nivel}" fill="#B5763A" rx="2"/><rect x="108" y="127" width="38" height="4" rx="2" fill="#24439F"/></g>
+    <g transform="translate(0,0)"><path d="M110 129h34l-4 13h-26z" fill="#1D5FD1"/><rect x="113" y="${nivel}" width="28" height="${129 - nivel}" fill="#B5763A" rx="2"/><rect x="108" y="127" width="38" height="4" rx="2" fill="#24439F"/></g>
     ${extra}</svg>`;
 }
 // Mini Isabella: rabo de cavalo, óculos redondos dourados, camisa do uniforme (azul-marinho, gola V vermelha).
@@ -1084,36 +1084,6 @@ function abaAulas(d) {
    ${cadernoAgenda(d)}</div>`;
 }
 
-/* ---------- gráfico com datas no eixo x ---------- */
-function fundoFaixas(Y, x, w) {
-  if (semCorDeNota()) return "";
-  return [[0, 7, "bad", .06], [7, 8.5, "warn", .12], [8.5, 9.5, "ok", .12], [9.5, 10, "azul", .16]]
-    .map(([de, ate, f, op]) => `<rect x="${x}" y="${Y(ate)}" width="${w}" height="${Y(de) - Y(ate)}" fill="${COR_FAIXA[f]}" opacity="${op}"/>`).join("");
-}
-function graficoTempo(series, { altura = 260, meta = 8.5, compacto = false } = {}) {
-  const W = compacto ? 420 : 760, H = altura, L = 30, R = compacto ? 10 : 70, T = 14, B = 26;
-  const todos = series.flatMap(s => s.pts.map(p => p.x)).sort();
-  if (!todos.length) return `<p class="muted small" style="margin:8px 0">Sem notas ainda.</p>`;
-  const t0 = new Date(addDias(todos[0], -2) + "T12:00:00").getTime(), t1 = new Date(addDias(todos[todos.length - 1], 2) + "T12:00:00").getTime();
-  const X = iso => L + (new Date(iso + "T12:00:00").getTime() - t0) / Math.max(1, t1 - t0) * (W - L - R);
-  const Y = v => T + (1 - v / 10) * (H - T - B);
-  let g = fundoFaixas(Y, L, W - L - R);
-  [0, 2, 4, 6, 8, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
-  g += `<line x1="${L}" x2="${W - R}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="var(--sun)" stroke-dasharray="6 4" stroke-width="1.5"/>${compacto ? "" : `<text x="${W - R + 4}" y="${Y(meta) + 4}" class="ax">meta 8,5</text>`}`;
-  const nt = compacto ? 3 : 6;
-  for (let i = 0; i <= nt; i++) { const t = t0 + (t1 - t0) * i / nt; const iso = new Date(t).toISOString().slice(0, 10); g += `<text x="${X(iso)}" y="${H - 6}" text-anchor="middle" class="ax">${dataBR(iso)}</text>`; }
-  series.forEach(s => {
-    const pts = s.pts.slice().sort((a, b) => a.x.localeCompare(b.x));
-    if (pts.length > 1) g += `<path d="${pts.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + Y(p.y).toFixed(1)).join("")}" fill="none" stroke="${s.cor}" stroke-width="2" ${s.tracejado ? 'stroke-dasharray="6 4"' : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
-    pts.forEach(p => {
-      const cx = X(p.x).toFixed(1), cy = Y(p.y).toFixed(1), tip = esc(`${s.nome} · ${dataBR(p.x)} · ${p.rotulo || ""}: ${fmtN(p.y)}`);
-      g += s.forma === "quadrado" ? `<rect x="${cx - 4.5}" y="${cy - 4.5}" width="9" height="9" rx="2" fill="${s.cor}" stroke="var(--card)" stroke-width="2"/>` : `<circle cx="${cx}" cy="${cy}" r="5" fill="${s.cor}" stroke="var(--card)" stroke-width="2"/>`;
-      g += `<circle cx="${cx}" cy="${cy}" r="12" fill="transparent" data-tip="${tip}"/>`;
-    });
-    if (!compacto && pts.length) { const u = pts[pts.length - 1]; g += `<text x="${Math.min(W - R + 4, X(u.x) + 8)}" y="${Y(u.y) + 4}" class="ax lbl">${esc(s.curto || "")}</text>`; }
-  });
-  return `<svg class="tchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de notas no tempo">${g}</svg>`;
-}
 /* ---------- Aprender: aulas em vídeo (YouTube dentro do app) ---------- */
 const MIN_ASSISTIDO = 80; // % do vídeo para contar como assistido
 const vidPct = (d, yt) => { const a = (d.assistidos || {})[yt]; return a ? Math.min(100, Math.round(+a.pct || 0)) : 0; };
@@ -1232,49 +1202,6 @@ async function telaVideo(yt) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) { enviar(true); try { player && player.pauseVideo(); } catch (e) { } } }, { once: true });
 }
 
-/* ---------- gráfico principal das notas: média de cada semana, escola ao lado de casa ---------- */
-const MESC = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-function semanasDe(grupos, max = 8) {
-  const sem = {};
-  grupos.forEach((g, gi) => g.pts.forEach(p => { const s = segundaDe(p.x); (sem[s] = sem[s] || grupos.map(() => []))[gi].push(p); }));
-  return Object.keys(sem).sort().slice(-max).map(s => ({ s, por: sem[s].map(a => ({ pts: a, m: a.length ? a.reduce((t, p) => t + p.y, 0) / a.length : null })) }));
-}
-function graficoHistoria(grupos, { meta = 8.5 } = {}) {
-  const S = semanasDe(grupos);
-  if (!S.length) return `<p class="muted small" style="margin:8px 0">Sem notas ainda.</p>`;
-  const W = 760, H = 290, L = 30, R = 64, T = 22, B = 40, ng = grupos.length;
-  const Y = v => T + (1 - v / 10) * (H - T - B), passo = (W - L - R) / S.length, bw = Math.min(46, passo * .8 / ng);
-  let g = fundoFaixas(Y, L, W - L - R);
-  [0, 5, 7, 10].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`);
-  g += `<text x="${W - R + 6}" y="${Y(7) + 4}" class="ax">7 mínimo</text>`;
-  S.forEach((w, i) => {
-    const cx = L + passo * (i + .5), x0 = cx - bw * ng / 2;
-    w.por.forEach((c, gi) => {
-      if (c.m == null) return;
-      const x = x0 + gi * bw + 2, y = Y(c.m), cor = grupos[gi].cor;
-      const tip = esc(`${grupos[gi].nome} · semana de ${dataBR(w.s)} · média ${fmtN(c.m)}\n` + c.pts.map(p => `${dataBR(p.x)} ${p.rotulo || ""}: ${fmtN(p.y)}`).join("\n"));
-      g += `<rect x="${x}" y="${y}" width="${bw - 4}" height="${Y(0) - y}" rx="4" fill="${cor}" opacity="${c.m < 7 ? .55 : .9}"/>`;
-      g += `<text x="${x + (bw - 4) / 2}" y="${y - 6}" text-anchor="middle" class="ax lbl">${fmtN(c.m)}</text>`;
-      g += `<rect x="${x}" y="${T}" width="${bw - 4}" height="${Y(0) - T}" fill="transparent" data-tip="${tip}"/>`;
-    });
-    const fim = addDias(w.s, 6), atual = w.s === segundaDe(hoje());
-    g += `<text x="${cx}" y="${H - 22}" text-anchor="middle" class="ax ${atual ? "lbl" : ""}">${atual ? "esta semana" : "semana de"}</text><text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${dataBR(w.s).slice(0, 5)} a ${dataBR(fim).slice(0, 5)}</text>`;
-  });
-  g += `<line x1="${L}" x2="${W - R}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="var(--sun)" stroke-dasharray="6 4" stroke-width="2"/><text x="${W - R + 6}" y="${Y(meta) + 4}" class="ax lbl">meta ${fmtN(meta)}</text>`;
-  return `<svg class="tchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Média das notas por semana, escola e casa, com a meta 8,5">${g}</svg>`;
-}
-function manchete(grupos, meta = 8.5) {
-  const S = semanasDe(grupos);
-  const frases = grupos.map((g, gi) => {
-    const ws = S.filter(w => w.por[gi].m != null); if (!ws.length) return "";
-    const u = ws[ws.length - 1], a = ws[ws.length - 2], m = u.por[gi].m, lugar = g.nome === "Escola" ? "na escola" : "em casa";
-    const quando = u.s === segundaDe(hoje()) ? "Nesta semana" : `Na semana de ${dataBR(u.s).slice(0, 5)}`;
-    const comp = a ? (m > a.por[gi].m + .2 ? `, subiu de ${fmtN(a.por[gi].m)}` : m < a.por[gi].m - .2 ? `, caiu de ${fmtN(a.por[gi].m)}` : ", igual à semana anterior") : "";
-    const est = nomeNota(m).toLowerCase();
-    return `${quando}, ${lugar}: <b>${fmtN(m)}</b> (${est}${comp})`;
-  }).filter(Boolean);
-  return frases.length ? frases.join(". ") + "." : "Minhas notas por semana";
-}
 
 document.addEventListener("mouseover", e => {
   const t = e.target.closest && e.target.closest("[data-tip]"); let tip = document.getElementById("tip");
@@ -1292,41 +1219,40 @@ function todasNotas(d) {
   d.historico.filter(x => x.status === "corrigida").forEach(x => L.push({ data: x.data, materia: x.materia, tipo: TIPO_PROVA[x.tipo] || "Atividade", titulo: x.titulo, nota: Number(x.nota), origem: "casa", classe: VALE_NOTA(x.tipo) ? "prova" : "atividade", tentativa: x.id }));
   return L.filter(n => !isNaN(n.nota)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
 }
-const SERIES_NOTA = [
-  { k: "escola-prova", origem: "escola", classe: "prova", nome: "Provas da escola", curto: "Provas escola", cor: "var(--n-escola)", tracejado: false, forma: "circulo" },
-  { k: "escola-atividade", origem: "escola", classe: "atividade", nome: "Atividades da escola", curto: "Ativ. escola", cor: "var(--n-escola)", tracejado: true, forma: "quadrado" },
-  { k: "casa-prova", origem: "casa", classe: "prova", nome: "Provas e simulados de casa", curto: "Provas casa", cor: "var(--n-casa)", tracejado: false, forma: "circulo" },
-  { k: "casa-atividade", origem: "casa", classe: "atividade", nome: "Atividades de casa", curto: "Ativ. casa", cor: "var(--n-casa)", tracejado: true, forma: "quadrado" }
-];
-const amostra = s => `<svg width="34" height="12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" stroke="${s.cor}" stroke-width="2.5" ${s.tracejado ? 'stroke-dasharray="5 3"' : ""}/>${s.forma === "quadrado" ? `<rect x="13" y="2" width="8" height="8" rx="2" fill="${s.cor}"/>` : `<circle cx="17" cy="6" r="4" fill="${s.cor}"/>`}</svg>`;
 function abaNotas(d) {
-  const todas = todasNotas(d);
-  const mats = ["Todas", ...new Set(todas.map(n => n.materia))];
-  const notas = todas.filter(n => filtroMat === "Todas" || n.materia === filtroMat);
-  const med = a => a.length ? a.reduce((s, n) => s + n.nota, 0) / a.length : null;
-  const de = s => notas.filter(n => n.origem === s.origem && n.classe === s.classe);
-  const visivel = s => notasVer === "todas" || notasVer === s.classe || notasVer === s.origem || notasVer === s.k;
-  const tiles = SERIES_NOTA.map(s => {
-    const a = de(s).slice().reverse(), m = med(a), u = a.length ? a[a.length - 1].nota : null, ant = a.length > 1 ? med(a.slice(0, -1)) : null;
-    const tend = u != null && ant != null ? (u > ant + .2 ? `<span class="tend up">▲ subiu</span>` : u < ant - .2 ? `<span class="tend down">▼ caiu</span>` : `<span class="tend">= igual</span>`) : "";
-    return `<button class="ntile ${visivel(s) ? "on" : ""}" data-nver="${s.k}" style="--w:${s.cor}"><span class="nt-h">${amostra(s)}${s.nome}</span><b class="${m != null ? clsNota(m) : ""}">${m != null ? fmtN(m) : "–"}</b><span class="nt-r">${a.length} nota${a.length === 1 ? "" : "s"}${u != null ? ` · última ${fmtN(u)}` : ""} ${tend}</span></button>`;
-  }).join("");
-  const grupos = [["escola", "Escola", "var(--n-escola)"], ["casa", "Casa", "var(--n-casa)"]].map(([o, nome, cor]) => ({ nome, cor,
-    pts: SERIES_NOTA.filter(s => s.origem === o && visivel(s)).flatMap(s => de(s).map(n => ({ x: n.data, y: n.nota, prova: s.classe === "prova", rotulo: n.titulo || n.tipo }))) }));
-  const barras = [...new Set(notas.map(n => n.materia))].map(m => {
-    const e = med(notas.filter(n => n.materia === m && n.origem === "escola")), c = med(notas.filter(n => n.materia === m && n.origem === "casa"));
-    const bar = (v, cor, rot) => `<div class="mb-l"><span>${rot}</span><div class="mb-t"><i style="width:${v != null ? v * 10 : 0}%;background:${cor}"></i><em style="left:85%"></em></div><b>${v != null ? fmtN(v) : "–"}</b></div>`;
-    return `<div class="mb"><b style="color:${corMat(m)}">${esc(m)}</b>${bar(e, "var(--n-escola)", "Escola")}${bar(c, "var(--n-casa)", "Casa")}</div>`;
-  }).join("") || `<p class="muted small">Sem notas ainda.</p>`;
-  const VER = [["todas", "Todas"], ["prova", "Só provas"], ["atividade", "Só atividades"], ["escola", "Só escola"], ["casa", "Só casa"]];
-  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted small">Notas de 0 a 10 · meta 8,5</span></div>
-   <div class="ntiles">${tiles}</div>
-   <div class="notas-grid"><section class="panel stack"><div class="row between"><span class="muted small" style="font-weight:700;letter-spacing:.02em">MINHAS NOTAS SEMANA A SEMANA</span><div class="seg">${VER.map(([k, t]) => `<button data-nver="${k}" class="${notasVer === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
-      <h3 style="margin:0;line-height:1.3">${manchete(grupos)}</h3>
-      <div class="leg-sem"><span><i style="background:var(--n-escola)"></i>Escola</span><span><i style="background:var(--n-casa)"></i>Casa</span><span><i class="tr"></i>meta 8,5</span></div><p class="muted small" style="margin:0">Cada ponto é a <b>média da semana</b>. A linha mostra se você está subindo. Passe o dedo ou o mouse no ponto para ver.</p>
-      ${graficoTempo(grupos.map((g, i) => ({ nome: g.nome, curto: g.nome, cor: g.cor, forma: i ? "quadrado" : "circulo", pts: semanasDe([g], 14).map(w => ({ x: w.s, y: w.por[0].m, rotulo: "média da semana" })) })), { altura: 290 })}</section>
-    <section class="panel stack"><h3>Média por matéria</h3><p class="muted small" style="margin:0">Todas as notas. A risquinha é a meta 8,5.</p>${barras}</section></div>
-   <section class="panel stack"><h3>Todas as notas</h3><div class="nlist">${notas.map(n => { const s = SERIES_NOTA.find(x => x.origem === n.origem && x.classe === n.classe); const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--n-${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${amostra(s)} ${esc(n.materia)} · ${esc(n.tipo)}${n.classe === "prova" ? " · vale nota" : ""}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; }).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div></section>`;
+  const todas = todasNotas(d), h = d.hoje || hoje(), tri = addDias(h, -90);
+  const mats = ["Todas", ...new Set(todas.map(n => n.materia))]; if (!mats.includes(filtroMat)) filtroMat = "Todas";
+  const notas = todas.filter(n => filtroMat === "Todas" || n.materia === filtroMat), rec = notas.filter(n => n.data >= tri);
+  const med = a => a.length ? a.reduce((s, n) => s + n.nota, 0) / a.length : null, META = 8.5, bate = v => Math.round(v * 10) / 10 >= META;
+  const E = rec.filter(n => n.origem === "escola"), K = rec.filter(n => n.origem === "casa"), mE = med(E), mC = med(K);
+  // uma linha por matéria: escola e casa na mesma régua, com a meta marcada
+  const linhas = [...new Set(rec.map(n => n.materia))].map(m => ({ m, e: med(E.filter(n => n.materia === m)), c: med(K.filter(n => n.materia === m)) })).sort((x, y) => (y.e ?? y.c) - (x.e ?? x.c));
+  const naMeta = linhas.filter(o => o.e != null), ok = naMeta.filter(o => bate(o.e)).length;
+  const hab = (d.habilidades || []).map(x => ({ n: x.habilidade, m: x.materia, c: +x.certas, t: +x.total, p: +x.certas / +x.total * 100 })).filter(x => x.n && x.t >= 5 && (filtroMat === "Todas" || x.m === filtroMat));
+  const treino = hab.filter(x => x.p < 85).sort((x, y) => x.p - y.p).slice(0, 3), firme = hab.filter(x => x.p >= 85).sort((x, y) => y.t - x.t).slice(0, 5);
+  const sei = firme.length ? firme : hab.filter(x => x.p >= 70 && !treino.includes(x)).sort((x, y) => y.p - x.p).slice(0, 3);
+  const prox = treino[0], T = IND.tile, base = sess.papel === "adulto" ? "#/aluna/" : "#/";
+  const semana = o => IND.semanas(rec.filter(n => n.origem === o), a => med(a)).map(p => Object.assign(p, { dica: "semana de " + IND.dm(p.x) }));
+  const linhaHab = x => `<div class="i-l"><b>${esc(x.n)}<span class="i-m">${esc(x.m)}</span></b><div class="i-b"><i style="width:${Math.max(3, x.p)}%"></i></div><span class="i-n" style="font-size:16px">${x.c} de ${x.t}</span></div>`;
+  const item = n => { const l = `<span class="nl-d">${dataBR(n.data)}</span><span class="nl-o" style="--w:var(--n-${n.origem})">${n.origem === "casa" ? "Casa" : "Escola"}</span><span class="nl-t"><b>${esc(n.titulo || n.tipo)}</b><small>${esc(n.materia)} · ${esc(n.tipo)}</small></span><span class="nl-n ${clsNota(n.nota)}">${fmtN(n.nota)}<small class="nn">${nomeNota(n.nota)}</small></span>`; return n.tentativa ? `<a class="nl" href="#/resultado/${encodeURIComponent(n.tentativa)}">${l}</a>` : `<div class="nl">${l}</div>`; };
+  const lista = notas.filter(n => notasVer === "todas" || n.origem === notasVer);
+  const VER = [["todas", "Todas"], ["escola", "Só escola"], ["casa", "Só casa"]];
+  return `<div class="row between"><div class="chips">${mats.map(m => `<button data-fmat="${esc(m)}" class="${m === filtroMat ? "on" : ""}">${esc(m)}</button>`).join("")}</div><span class="muted">Últimos 3 meses · notas de 0 a 10</span></div>
+   <div class="i-tiles ${prox ? "n4" : ""}">
+     ${T("Média na escola", mE == null ? "–" : fmtN(mE), "", mE == null ? "Aparece com a primeira nota" : `${nomeNota(mE)} · ${E.length} ${E.length === 1 ? "nota" : "notas"}`)}
+     ${T("Média nos treinos de casa", mC == null ? "–" : fmtN(mC), "", mC == null ? "Aparece com o primeiro treino" : `${nomeNota(mC)} · ${K.length} ${K.length === 1 ? "treino" : "treinos"}`)}
+     ${T("Matérias na meta", naMeta.length ? ok : "–", naMeta.length ? `de ${naMeta.length}` : "", naMeta.length ? "com 8,5 ou mais na escola" : "Começa com as notas da escola")}
+     ${prox ? `<div class="i-tile"><span class="i-r">Meu próximo passo</span><b style="font-size:19px;line-height:1.25">${esc(prox.n)}</b><a href="${base}erros" style="font-weight:600">Treinar agora</a></div>` : ""}</div>
+   <div class="i-2"><section class="i-g"><h2>Como estou em cada matéria?</h2><p class="i-sub">A risca escura é a meta, 8,5</p>
+      <div class="i-leg"><span><i style="--c:var(--n-escola)"></i>Escola</span><span><i class="quad" style="--c:var(--n-casa)"></i>Casa</span><span><i class="m" style="--c:#14264B"></i>Meta</span></div>
+      ${linhas.length ? `<div>${linhas.map(o => { const v = o.e ?? o.c; return `<div class="i-l"><b>${esc(o.m)}</b><div class="i-t" role="img" aria-label="Escola ${fmtN(o.e)}, casa ${fmtN(o.c)}, meta 8,5"><span class="mt" style="left:85%"></span>${o.c != null ? `<span class="pt c" style="left:${o.c * 10}%" data-tip="Casa: ${fmtN(o.c)}"></span>` : ""}${o.e != null ? `<span class="pt e" style="left:${o.e * 10}%" data-tip="Escola: ${fmtN(o.e)}"></span>` : ""}</div><span class="i-n">${fmtN(v)}<small>${o.e == null ? "em casa" : nomeNota(v)}</small></span></div>`; }).join("")}</div>` : IND.vazio("As matérias aparecem aqui com a primeira nota.")}</section>
+    <section class="i-g"><h2>Como foram minhas semanas?</h2><p class="i-sub">Cada ponto é a média de uma semana</p>
+      <div class="i-leg"><span><i style="--c:var(--n-escola)"></i>Escola</span><span><i class="quad" style="--c:var(--n-casa)"></i>Casa</span></div>
+      ${IND.linha([{ nome: "Escola", cor: "var(--n-escola)", pts: semana("escola") }, { nome: "Casa", cor: "var(--n-casa)", quad: true, pts: semana("casa") }], { meta: META, metaTxt: "meta 8,5", rotulo: "Média das notas por semana, escola e casa" })}</section></div>
+   <div class="i-2"><section class="i-g"><h2>O que eu já sei bem</h2><p class="i-sub">Perguntas que acertei desde o começo</p>${sei.length ? `<div>${sei.map(linhaHab).join("")}</div>` : IND.vazio("Faça mais algumas atividades e elas aparecem aqui.")}</section>
+    <section class="i-g"><h2>O que estou treinando</h2><p class="i-sub">É nisso que vêm os próximos treinos</p>${treino.length ? `<div>${treino.map(linhaHab).join("")}</div>` : IND.vazio("Nada para reforçar agora.")}</section></div>
+   <section class="i-g"><div class="row between"><h2>Minhas notas, uma a uma</h2><div class="seg">${VER.map(([k, t]) => `<button data-nver="${k}" class="${notasVer === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
+     <div class="nlist">${lista.slice(0, 8).map(item).join("") || `<p class="muted">Nenhuma nota ainda.</p>`}</div>${lista.length > 8 ? `<details class="nt-mais"><summary>Ver as outras ${lista.length - 8}</summary><div class="nlist">${lista.slice(8).map(item).join("")}</div></details>` : ""}</section>`;
 }
 
 /* ---------- recompensa da semana ---------- */
@@ -1448,7 +1374,7 @@ function abaMaterias(d) {
     const e = med(ns.filter(n => n.origem === "escola").slice(-5)), c = med(ns.filter(n => n.origem === "casa").slice(-5));
     const prox = d.agenda.find(a => a.materia === m && diasAte(a.data) >= 0);
     return `<div class="panel stack" style="border-top:5px solid ${corMat(m)}"><div class="row between"><h3 style="color:${corMat(m)};font-size:20px">${esc(m)}</h3><span class="muted small">média das provas</span></div>
-      <div class="row" style="gap:12px"><div class="mini-m" style="--w:var(--escola)">${ico("escola", 18)}<div><b class="${e != null ? clsNota(e) : ""}">${e != null ? fmtN(e) : "–"}</b><span>na escola</span></div></div><div class="mini-m" style="--w:var(--casa)">${ico("casa", 18)}<div><b class="${c != null ? clsNota(c) : ""}">${c != null ? fmtN(c) : "–"}</b><span>em casa</span></div></div></div>
+      <div class="row" style="gap:12px"><div class="mini-m" style="--w:var(--n-escola)">${ico("escola", 18)}<div><b class="${e != null ? clsNota(e) : ""}">${e != null ? fmtN(e) : "–"}</b><span>na escola</span></div></div><div class="mini-m" style="--w:var(--n-casa)">${ico("casa", 18)}<div><b class="${c != null ? clsNota(c) : ""}">${c != null ? fmtN(c) : "–"}</b><span>em casa</span></div></div></div>
       ${prox ? `<div class="expl">Próxima na escola: <b>${esc(prox.tipo)}</b> ${quando(diasAte(prox.data))} (${dataBR(prox.data)})${prox.conteudo ? ` · ${esc(prox.conteudo)}` : ""}</div>` : ""}</div>`;
   }).join("");
   // agrupa habilidades no mesmo superpoder
@@ -1613,7 +1539,7 @@ async function telaPare(itemId) {
   if (ult && ult.falsos <= 3 && ult.omissoes <= 4) nivel = Math.min(5, nivel + 1); else if (ult && ult.falsos >= 8) nivel = Math.max(1, nivel - 1);
   const DUR = 1150 - 100 * (nivel - 1), ISI = 550, N = 20;
   const r = n => 2 + Math.floor(Math.random() * n);
-  const CORES = [["VERDE", "#1E9E4A"], ["AZUL", "#2F55C9"], ["VERMELHO", "#D23B3B"], ["AMARELO", "#C9A100"]];
+  const CORES = [["VERDE", "#1E9E4A"], ["AZUL", "#1D5FD1"], ["VERMELHO", "#D23B3B"], ["AMARELO", "#C9A100"]];
   const RODADAS = [
     { titulo: "Rodada 1", regra: "Aperte quando a conta for de MAIS. Não aperte na conta de MENOS.", gera: () => { const go = Math.random() < .7, a = r(8), b = r(8); return { go, html: `<span class="pare-conta">${a} ${go ? "+" : "−"} ${b}</span>` }; } },
     { titulo: "Rodada 2", regra: "Aperte quando a COR das letras for VERDE. Não ligue para a palavra escrita.", gera: () => { const go = Math.random() < .6; const tinta = go ? CORES[0] : CORES[1 + Math.floor(Math.random() * 3)]; const palavra = Math.random() < .6 ? CORES[Math.floor(Math.random() * 4)][0] : tinta[0]; return { go, html: `<span class="pare-cor" style="color:${tinta[1]}">${palavra}</span>` }; } },
@@ -1821,7 +1747,7 @@ async function telaConversa(itemId) {
       <p id="cv-salvo" class="muted">Guardando...</p>
       <a class="btn" href="${volta}">Voltar para o Hoje</a></div></div>`;
     const cur = q(), restP = Math.max(0, PENSE - decorrido()), restF = Math.max(0, LIM - decorrido());
-    const topo = `<div class="row between"><span class="mom" style="--mm:#2F55C9">Pergunta ${st.i + 1} de ${n}${cur.tipo === "seguimento" ? " · para completar" : ""}${cur.materia ? " · " + esc(cur.materia) : ""}</span><button class="ouvir mini ghost" id="cv-ouvir" type="button">${ico("som", 14)} Ouvir</button></div>
+    const topo = `<div class="row between"><span class="mom" style="--mm:#1D5FD1">Pergunta ${st.i + 1} de ${n}${cur.tipo === "seguimento" ? " · para completar" : ""}${cur.materia ? " · " + esc(cur.materia) : ""}</span><button class="ouvir mini ghost" id="cv-ouvir" type="button">${ico("som", 14)} Ouvir</button></div>
       <h2 class="cv-perg">${esc(cur.pergunta)}</h2>`;
     if (st.fase === "pensar") return `<div class="tab-wrap"><div class="tab-card stack">${topo}
       ${isaBalao("pensando", "Antes de falar, pense: qual é a parte mais importante? Organize na cabeça o começo, o meio e o fim.", 60)}

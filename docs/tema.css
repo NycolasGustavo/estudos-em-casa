@@ -1,0 +1,91 @@
+/* Tema claro azul, comum às duas plataformas (a da Isabella e a dos adultos).
+   Uma cor manda (azul). Roxo = escola e grafite = casa só nos gráficos de nota. Verde, amarelo e vermelho só no painel dos adultos. */
+:root{
+  color-scheme:light;
+  --azul:#1D5FD1; --azul-f:#133E93; --azul-m:#5B96E8; --azul-c:#A9CBF5; --azul-cc:#DCE9FB; --ceu:#EDF4FD;
+  --grad:linear-gradient(112deg,#123A8C 0%,#1B57C4 46%,#2A7FD8 100%);
+  --grad-s:linear-gradient(180deg,#FFFFFF 0%,#F2F8FF 100%);
+  --sombra:0 1px 2px rgba(19,62,147,.05),0 10px 26px -14px rgba(19,62,147,.22);
+  --n-escola:#7A4FD6; --n-casa:#5E6483;
+  /* serras em camadas: no rodapé dos cartões de número e na abertura */
+  --serra:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 80' preserveAspectRatio='none'%3E%3Cpath d='M0 58C34 40 62 46 96 34s58-26 92-10 52 14 80 0 40-12 52-10v66H0z' fill='%23E3EFFC'/%3E%3Cpath d='M0 68c40-14 70-2 108-14s66-22 104-8 70 8 108-8v42H0z' fill='%23CFE2FA'/%3E%3Cpath d='M0 76c52-10 92 0 140-8s112-14 180-6v18H0z' fill='%23B5D2F6'/%3E%3C/svg%3E");
+  --serra-h:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 220' preserveAspectRatio='none'%3E%3Cpath d='M0 170C120 110 210 150 330 100S560 20 680 70s150 20 220-20v170H0z' fill='%23FFFFFF' fill-opacity='.07'/%3E%3Cpath d='M0 200c140-50 250-10 380-54s230-70 330-20 130 10 190-14v108H0z' fill='%23FFFFFF' fill-opacity='.08'/%3E%3Cpath d='M0 216c180-34 330-4 480-34s300-40 420-8v46H0z' fill='%23FFFFFF' fill-opacity='.1'/%3E%3C/svg%3E");
+}
+body{background:linear-gradient(180deg,#E4EFFC 0,#F1F6FD 420px,#F6F9FE 100%) no-repeat #F6F9FE;margin:0}
+
+/* abertura */
+.i-hero{position:relative;overflow:hidden;color:#fff;border-radius:24px;padding:26px 30px;background:var(--serra-h) bottom/100% 82% no-repeat,var(--grad);display:flex;gap:26px;justify-content:space-between;align-items:center;flex-wrap:wrap;box-shadow:0 16px 34px -20px rgba(19,62,147,.65)}
+.i-hero>div{min-width:0}
+.i-hero h1,.i-hero h2{color:#fff;margin:0;font-size:clamp(26px,2.6vw,36px);line-height:1.12}
+.i-hero p{margin:6px 0 0;font-size:16px;line-height:1.45;max-width:62ch}
+.i-hero .i-k{font-size:15px;font-weight:600;margin:0 0 4px}
+
+/* cartões de número */
+.i-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:14px}
+.i-tiles.n6{grid-template-columns:repeat(6,minmax(0,1fr))}.i-tiles.n4{grid-template-columns:repeat(4,minmax(0,1fr))}.i-tiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:1320px){.i-tiles.n6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.i-tiles.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.i-tile{position:relative;background:var(--serra) bottom/100% 46px no-repeat,#fff;border:1px solid #D9E5F5;border-radius:18px;padding:16px 18px 52px;box-shadow:var(--sombra);display:flex;flex-direction:column;gap:3px;min-width:0}
+.i-tile .i-r{font-size:14.5px;font-weight:600;color:#48597C;line-height:1.3}
+.i-tile .i-v{font-family:var(--display);font-size:34px;font-weight:700;line-height:1.1;color:#14264B;font-variant-numeric:tabular-nums}
+.i-tile .i-v small{font-size:17px;font-weight:500;color:#48597C}
+.i-tile .i-f{font-size:14px;color:#48597C;line-height:1.35}
+.i-d{font-size:14px;font-weight:700;display:inline-flex;gap:5px;align-items:center;color:#48597C}
+.i-d.bom{color:#14704A}.i-d.ruim{color:#B03A33}
+
+/* título de gráfico: a pergunta, e embaixo a unidade */
+.i-g{background:#fff;border:1px solid #D9E5F5;border-radius:20px;padding:20px 22px;box-shadow:var(--sombra);min-width:0;display:flex;flex-direction:column;gap:12px}
+.i-g h2,.i-g h3{margin:0;font-size:20px;line-height:1.25;font-family:var(--display);color:#14264B;text-transform:none;letter-spacing:0;font-weight:700}
+.i-sub{font-size:14.5px;color:#48597C;margin:-8px 0 0;line-height:1.4}
+.i-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.i-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.i-svg{width:100%;height:auto;display:block;overflow:visible}
+.i-svg text{font-family:var(--body);font-size:13px;fill:#48597C}
+.i-svg text.f{fill:#14264B;font-weight:700}
+.i-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#48597C}
+.i-leg span{display:inline-flex;align-items:center;gap:7px}
+.i-leg i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.i-leg i.quad{border-radius:3px}.i-leg i.v{background:#fff;border:2px solid var(--c)}.i-leg i.m{width:2px;height:16px;border-radius:0}
+.i-vazio{color:#48597C;font-size:15px;padding:18px;border:1px dashed #BFD3EE;border-radius:14px;background:#F7FAFF}
+.i-num summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--azul)}
+.i-num table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.i-num td,.i-num th{padding:6px 8px;border-bottom:1px solid #E3ECF8;text-align:left;text-transform:none;letter-spacing:0;font-size:14px}.i-num td+td,.i-num th+th{text-align:right;font-variant-numeric:tabular-nums}
+
+/* linhas com barra ou ponto na mesma escala */
+.i-l{display:grid;grid-template-columns:minmax(110px,1.1fr) minmax(0,1.6fr) 104px;gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid #E6EEF9;font-size:15px}
+.i-l:first-child{border-top:0}
+.i-l b{font-weight:600;line-height:1.3}.i-l .i-m{display:block;font-size:13.5px;color:#48597C;font-weight:400}
+.i-t{position:relative;height:22px}
+.i-t::before{content:"";position:absolute;left:0;right:0;top:10px;height:2px;background:#DCE7F6}
+.i-t .fx{position:absolute;top:8px;height:6px;border-radius:3px;background:var(--azul-c)}
+.i-t .pt{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--azul);box-shadow:0 0 0 2px #fff}
+.i-t .pt.v{background:#fff;border:2.5px solid #6E88B5}
+.i-t .pt.e{background:var(--n-escola)}.i-t .pt.c{background:var(--n-casa);border-radius:3px}
+.i-t .mt{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:#14264B}
+.i-b{position:relative;height:14px;border-radius:7px;background:#E2ECF9}.i-b i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#5B96E8,#1D5FD1)}.i-b em{position:absolute;top:-4px;bottom:-4px;width:2px;background:#14264B}
+.i-n{font-family:var(--display);font-weight:700;font-size:18px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#14264B}.i-n small{display:block;font:500 13.5px/1.2 var(--body);color:#48597C}
+
+/* constância: um quadrado por dia */
+.i-cal{display:grid;gap:5px;align-items:center;font-size:13.5px;color:#48597C}
+.i-cal i{display:block;height:26px;border-radius:7px;background:#F0F5FC}
+.i-cal .t{background:var(--azul)}.i-cal .p{background:var(--azul-c)}.i-cal .z{background:#fff;box-shadow:inset 0 0 0 2px #8FA6CC}
+.i-cal span{text-align:center;white-space:nowrap}.i-cal span.d{text-align:left}
+.i-leg i.z{background:#fff;box-shadow:inset 0 0 0 2px #8FA6CC;border-radius:4px}.i-leg i.t,.i-leg i.p,.i-leg i.n{border-radius:4px}.i-leg i.t{background:var(--azul)}.i-leg i.p{background:var(--azul-c)}.i-leg i.n{background:#E3ECF8}
+
+/* onde atacar, o que mudar, o que manter */
+.i-ac{display:flex;flex-direction:column;gap:0}
+.i-ac>div{padding:12px 0;border-top:1px solid #E6EEF9;display:grid;gap:4px;font-size:15px;line-height:1.45}
+.i-ac>div:first-child{border-top:0;padding-top:0}
+.i-ac b{font-size:16px;line-height:1.3}
+.i-ac .ev{color:#48597C}
+.i-ac .fz{background:var(--ceu);border-radius:10px;padding:8px 11px;margin-top:2px}
+.i-per{display:inline-flex;background:rgba(255,255,255,.16);border-radius:99px;padding:4px;gap:2px;flex-wrap:wrap}
+.i-per button{font:600 15px var(--body);border:0;background:none;color:#fff;border-radius:99px;padding:8px 15px;cursor:pointer;min-height:40px}
+.i-per button[aria-pressed="true"]{background:#fff;color:var(--azul-f)}
+.i-per button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (max-width:1100px){.i-3{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.i-2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){
+  .i-hero{padding:22px 18px;border-radius:20px}.i-g{padding:18px 16px}
+  .i-tiles,.i-tiles.n6,.i-tiles.n4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.i-tile{padding:13px 14px 46px}.i-tile .i-v{font-size:28px}
+  .i-l{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}.i-l .i-t,.i-l .i-b{grid-column:1/-1;grid-row:2}
+  .i-cal i{height:20px;border-radius:5px}
+}

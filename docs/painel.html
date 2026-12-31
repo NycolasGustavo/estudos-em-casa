@@ -7,28 +7,23 @@
 <title>Painel da Isabella</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="tema.css?v=20261231b">
 <style>
 /* Layout: boletim de bolso — faixa de resumo, abas; aba Matérias = gráfico semanal por matéria com 3 linhas */
 :root{
   color-scheme:light;
-  --bg:#F5F6FA; --surface:#FFFFFF; --side:#FFFFFF; --ink:#1C2140; --muted:#5E6483; --line:#DFE2EC;
-  --accent:#2F55C9; --accent-soft:#E6ECFB; --mark:#F5D547;
-  --top:#1F6FD1; --good:#1E8A5A; --warn:#B7791F; --bad:#C2413A; --black:#2A2A2A;
-  --good-s:#E3F4EA; --warn-s:#FBF1D4; --bad-s:#FBE3E1; --black-s:#E7E7E7;
-  --prova:#2F55C9; --escola:#7C93D9; --casa:#1E8A5A; --casa-p:#D2632A; --video:#B8860B; --outros:#9AA3B5;
+  --bg:#F3F8FE; --surface:#FFFFFF; --side:#FFFFFF; --ink:#14264B; --muted:#48597C; --line:#D9E5F5;
+  --accent:#1D5FD1; --accent-soft:#E4EEFC; --mark:#A9CBF5;
+  --top:#1D5FD1; --good:#17784F; --warn:#94600F; --bad:#B03A33; --black:#2A2A2A;
+  --good-s:#E1F3EA; --warn-s:#FBF1D4; --bad-s:#FBE6E4; --black-s:#E7E7E7;
+  --prova:#7A4FD6; --escola:#7A4FD6; --casa:#5E6483; --casa-p:#5E6483; --video:#6FA6EE; --outros:#A9B7CF;
   --display:"Bricolage Grotesque", "Figtree", system-ui, sans-serif;
   --body:"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+  --mono:"Figtree", system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark){:root{
-  --bg:#12152A; --surface:#1B1F38; --side:#1B1F38; --ink:#E9EBF5; --muted:#A3A8C4; --line:#2E3354;
-  --accent:#8AA6FF; --accent-soft:#25305C; --mark:#E8C93A;
-  --top:#6FB1FF; --good:#4CC28A; --warn:#E3A84A; --bad:#F07A72; --black:#C9CBD6;
-  --good-s:#173A2A; --warn-s:#3D3216; --bad-s:#43211F; --black-s:#2C2F45;
-  --prova:#8AA6FF; --escola:#A9B8F0; --casa:#4CC28A; --casa-p:#F0965A; --video:#E3B84A; --outros:#6E7598; color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+body{color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .sidebar{position:sticky;top:0;height:100vh;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px;padding:18px 12px}
 .sb-brand{display:flex;gap:10px;align-items:center;padding:0 8px;font-family:var(--display);font-size:18px;font-weight:700;line-height:1.1}
@@ -51,7 +46,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15p
 .alerta{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .alerta:first-of-type{border-top:0}
 .alerta .ic{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff}
-.ic.bad{background:var(--bad)}.ic.warn{background:var(--warn)}.ic.good{background:var(--good)}.ic.info{background:var(--prova)}
+.ic.bad{background:var(--bad)}.ic.warn{background:var(--warn)}.ic.good{background:var(--good)}.ic.info{background:var(--accent)}
 .mis-i{display:flex;gap:8px;align-items:center;padding:5px 0;font-size:14px}
 .semdots{display:flex;gap:6px}.semdots span{flex:1;text-align:center;font-size:11px;color:var(--muted)}.semdots i{display:block;height:28px;border-radius:6px;background:var(--line);margin-bottom:3px}
 .foco{display:grid;grid-template-columns:minmax(0,1fr) 60px 52px;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
@@ -207,32 +202,35 @@ tr.det td{background:var(--bg);padding:12px 14px}
 #pv .entry{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}#pv .entry label{flex:1 1 130px}#pv .entry .pv-op{flex:0 0 auto}
 .pv-comp{border-left:3px solid var(--line);padding-left:12px}
 .pv-res{display:flex;flex-wrap:wrap;gap:10px 34px;margin:8px 0 14px}.pv-res b{display:block;font-family:var(--display);font-size:26px;line-height:1.1}.pv-res span{color:var(--muted)}
+/* tema azul claro (2027) */
+.panel,.kpi,.mini{box-shadow:var(--sombra);border-radius:16px}.panel{padding:20px}
+.sidebar{background:rgba(255,255,255,.88);overflow-y:auto}
+.sidebar nav.tabs{gap:1px}.sidebar nav.tabs button{padding:8px 12px}.sidebar nav.tabs button[aria-selected="true"]{background:var(--grad)}
+.sb-g{font-size:13px;font-weight:700;color:var(--muted);padding:12px 12px 3px}.sb-g:first-child{padding-top:0}
+h3,.kpi .label,th{text-transform:none;letter-spacing:0;font-size:14px}.kpi .foot,.tag,.legend,.status{font-size:13.5px}
+.legend span.pt::before{width:11px;height:11px;border-radius:50%}.legend span.qd::before{width:10px;height:10px;border-radius:3px}
+.mais-l summary{cursor:pointer;font-weight:600;color:var(--accent);padding:12px 0}
+#tip{position:absolute;z-index:50;background:#14264B;color:#fff;border-radius:10px;padding:8px 11px;font-size:14px;line-height:1.4;max-width:250px;white-space:pre-line;pointer-events:none}
+@media (max-width:900px){.app{display:block}.sidebar{padding:12px 16px;gap:8px}.sidebar nav.tabs{flex-wrap:nowrap;overflow-x:auto;gap:4px}.sidebar nav.tabs button{flex:none}.sb-g{display:none}.sb-foot{margin:0;flex-direction:row;flex-wrap:wrap;align-items:center}.wrap{padding:18px 16px 40px}}
 </style>
 </head>
 <body>
 <div class="app">
 <aside class="sidebar">
   <div class="sb-brand"><i>E</i><span>Estudos<br>em Casa</span></div>
-  <nav class="tabs" role="tablist"><button role="tab" aria-selected="false" data-tab="vida"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15l2.5 2.5L16 13"/></svg><span>Semana da Isabella</span></button><button role="tab" aria-selected="true" data-tab="geral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg><span>Visão geral</span></button><button role="tab" aria-selected="false" data-tab="etapa0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Checklist do dia</span></button><button role="tab" aria-selected="false" data-tab="plano"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Plano e constância</span></button><button role="tab" aria-selected="false" data-tab="fe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg><span>Foco e autocontrole</span></button><button role="tab" aria-selected="false" data-tab="coracao"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Como ela está<span class="badge" id="b-cor" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="conversas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Conversas</span></button><button role="tab" aria-selected="false" data-tab="lumi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg><span>Lumi<span class="badge" id="b-lumi" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="materias"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-6"/></svg><span>Matérias e notas</span></button><button role="tab" aria-selected="false" data-tab="provas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6M9 2h6v4H9z"/><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 12h6M9 16h4"/></svg><span>Provas em casa<span class="badge" id="b-corr" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="boletim"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l5 5v13H6zM14 3v6h6M9 13h6M9 17h6"/></svg><span>Boletim</span></button><button role="tab" aria-selected="false" data-tab="leitura"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c3-1.5 6-1.5 10 0v15c-4-1.5-7-1.5-10 0zM22 5c-3-1.5-6-1.5-10 0v15c4-1.5 7-1.5 10 0z"/></svg><span>Leitura e medições</span></button><button role="tab" aria-selected="false" data-tab="banco"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9 6.6 19.8l1-6.1L3.2 9.4l6.1-.8z"/></svg><span>Estrelas e prêmios<span class="badge" id="b-banco" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="metas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Metas</span></button></nav>
+  <nav class="tabs" role="tablist"><div class="sb-g" role="presentation">Acompanhar</div><button role="tab" aria-selected="true" data-tab="geral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg><span>Visão geral</span></button><button role="tab" aria-selected="false" data-tab="materias"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-6"/></svg><span>Matérias e notas</span></button><button role="tab" aria-selected="false" data-tab="provas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6M9 2h6v4H9z"/><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 12h6M9 16h4"/></svg><span>Provas em casa<span class="badge" id="b-corr" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="boletim"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l5 5v13H6zM14 3v6h6M9 13h6M9 17h6"/></svg><span>Boletim</span></button><button role="tab" aria-selected="false" data-tab="leitura"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c3-1.5 6-1.5 10 0v15c-4-1.5-7-1.5-10 0zM22 5c-3-1.5-6-1.5-10 0v15c4-1.5 7-1.5 10 0z"/></svg><span>Leitura e medições</span></button><div class="sb-g" role="presentation">Organizar</div><button role="tab" aria-selected="false" data-tab="vida"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15l2.5 2.5L16 13"/></svg><span>Semana da Isabella</span></button><button role="tab" aria-selected="false" data-tab="etapa0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Checklist do dia</span></button><button role="tab" aria-selected="false" data-tab="plano"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Plano e constância</span></button><button role="tab" aria-selected="false" data-tab="metas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Metas</span></button><button role="tab" aria-selected="false" data-tab="banco"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9 6.6 19.8l1-6.1L3.2 9.4l6.1-.8z"/></svg><span>Estrelas e prêmios<span class="badge" id="b-banco" hidden></span></span></button><div class="sb-g" role="presentation">Cuidar</div><button role="tab" aria-selected="false" data-tab="coracao"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Como ela está<span class="badge" id="b-cor" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="conversas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Conversas</span></button><button role="tab" aria-selected="false" data-tab="lumi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg><span>Lumi<span class="badge" id="b-lumi" hidden></span></span></button><button role="tab" aria-selected="false" data-tab="fe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg><span>Foco e autocontrole</span></button></nav>
   <div class="sb-foot"><span class="status" id="status">Conectando aos dados…</span><a href="index.html#/aluna">Ver como a Isabella</a><button id="sair" type="button">Sair</button></div>
 </aside>
 <div class="wrap">
   <header>
     <div>
       <h1>Painel da <span class="hl">Isabella</span></h1>
-      <p class="sub">Missão do dia, checklist, constância e onde precisamos trabalhar</p>
+      <p class="sub">O que os dados mostram, onde atacar e o que fazer em seguida</p>
     </div>
     <div class="top-actions"><span class="tag" id="hoje-txt"></span></div>
   </header>
   <div class="notice" id="offline" hidden>Não foi possível carregar os dados. Confira a internet e recarregue a página.</div>
 
-  <section class="kpis" aria-label="Resumo">
-    <div class="kpi"><span class="label">Checklist · esta semana</span><span class="val num" id="k-e0">–</span><span class="foot" id="k-e0-foot">Dias verdes ou amarelos (meta 4 de 5)</span></div>
-    <div class="kpi"><span class="label">Branco escondido · 30 dias</span><span class="val num" id="k-branco">–</span><span class="foot">Meta: zero</span></div>
-    <div class="kpi"><span class="label">Média geral · 4 semanas</span><span class="val num" id="k-media">–</span><span class="foot" id="k-media-foot">Todas as notas registradas</span></div>
-    <div class="kpi"><span class="label">Livros no ano</span><span class="val num" id="k-livros">–</span><div class="bar"><i id="k-livros-bar" style="width:0"></i></div></div>
-    <div class="kpi"><span class="label">Metas do período</span><span class="val num" id="k-metas">–</span><div class="bar"><i id="k-metas-bar" style="width:0"></i></div><span class="foot" id="k-metas-foot"></span></div>
-  </section>
 
 
 
@@ -240,27 +238,15 @@ tr.det td{background:var(--bg);padding:12px 14px}
 
   <!-- VISÃO GERAL -->
   <section data-pane="geral" class="stack">
+    <div id="g-ind" class="stack"><div class="i-vazio">Carregando os indicadores…</div></div>
+    <h2 style="margin:10px 0 -4px;font-size:24px">Hoje</h2>
     <div class="g3">
       <div class="panel" id="g-missao"></div>
-      <div class="panel" id="g-ferias" style="display:none"></div>
       <div class="panel" id="g-check"></div>
       <div class="panel" id="g-alertas"></div>
     </div>
-    <div class="grid2">
-      <div class="panel" id="g-foco"></div>
-      <div class="panel" id="g-semana"></div>
-    </div>
-    <div>
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Matérias</h2><span class="tag">Média das últimas 3 notas · clique para abrir</span></div>
-      <div class="minis" id="minis"></div>
-    </div>
-    <div class="notice" id="g-notas" hidden style="display:none"></div>
-    <div class="panel" id="g-hoje" style="display:none"></div>
+    <div class="panel" id="g-ferias" style="display:none"></div>
     <div class="panel"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">Agenda da escola</h2><span class="tag">Provas e trabalhos que a Isabella anotou · confira cada um</span></div><div id="g-agenda"></div></div>
-    <div class="grid2">
-      <div class="panel chart"><h3>Etapa 0 · cor dos dias por semana</h3><div id="ch-e0-g"></div></div>
-      <div class="panel"><h3>Próximas metas</h3><div id="g-metas"></div></div>
-    </div>
   </section>
 
   <!-- MATÉRIAS -->
@@ -277,25 +263,17 @@ tr.det td{background:var(--bg);padding:12px 14px}
     </div>
     <section class="kpis" id="m-kpis" style="margin:0"></section>
     <div class="panel chart">
-      <div class="row"><h2 id="m-title" style="margin:0">Português</h2><span class="tag">Notas ao longo do tempo · cada ponto é uma nota; a linha é a média da semana</span></div>
+      <div class="row"><h2 id="m-title" style="margin:0">Português</h2><span class="tag">Média das notas em cada semana, de 0 a 10</span></div>
       <div id="ch-notas" style="margin-top:8px"></div>
-      <div class="legend">
-        <span style="--sw:var(--prova)">Escola · provas e simulados</span>
-        <span style="--sw:var(--escola)">Escola · tarefas e trabalhos</span>
-        <span style="--sw:var(--casa-p)">Casa · provas e simulados</span>
-        <span style="--sw:var(--casa)">Casa · atividades e treinos</span>
-        <span style="--sw:var(--top)">9,5 a 10 excelente</span>
-        <span class="dash" style="--sw:var(--good)">8,5 meta</span>
-        <span class="dash" style="--sw:var(--bad)">7,0 mínimo</span>
-      </div>
+      <div class="legend"><span class="pt" style="--sw:var(--n-escola)">Escola</span><span class="qd" style="--sw:var(--n-casa)">Casa</span><span class="dash" style="--sw:#14264B">Meta 8,5</span></div>
       <div class="insight" id="m-insight"></div>
     </div>
     <div class="panel chart">
       <div class="row"><h2 style="margin:0">Horas de estudo em casa por semana</h2><span class="tag" id="h-tag"></span></div>
       <div id="ch-horas" style="margin-top:8px"></div>
       <div class="legend">
-        <span style="--sw:var(--casa)">Atividades e treinos</span>
-        <span style="--sw:var(--casa-p)">Provas e simulados</span>
+        <span style="--sw:#1D5FD1">Atividades e treinos</span>
+        <span style="--sw:#123A8C">Provas e simulados</span>
         <span style="--sw:var(--video)">Aulas em vídeo</span>
         <span style="--sw:var(--outros)">Tabuada e leitura</span>
       </div>
@@ -321,6 +299,13 @@ tr.det td{background:var(--bg);padding:12px 14px}
 
   <!-- ETAPA 0 -->
   <section data-pane="etapa0" class="stack" hidden>
+  <section class="kpis" style="grid-column:1/-1;margin:0" aria-label="Resumo">
+    <div class="kpi"><span class="label">Checklist · esta semana</span><span class="val num" id="k-e0">–</span><span class="foot" id="k-e0-foot">Dias verdes ou amarelos (meta 4 de 5)</span></div>
+    <div class="kpi"><span class="label">Branco escondido · 30 dias</span><span class="val num" id="k-branco">–</span><span class="foot">Meta: zero</span></div>
+    <div class="kpi"><span class="label">Média geral · 4 semanas</span><span class="val num" id="k-media">–</span><span class="foot" id="k-media-foot">Todas as notas registradas</span></div>
+    <div class="kpi"><span class="label">Livros no ano</span><span class="val num" id="k-livros">–</span><div class="bar"><i id="k-livros-bar" style="width:0"></i></div></div>
+    <div class="kpi"><span class="label">Metas do período</span><span class="val num" id="k-metas">–</span><div class="bar"><i id="k-metas-bar" style="width:0"></i></div><span class="foot" id="k-metas-foot"></span></div>
+  </section>
     <div class="panel">
       <div class="row"><h2 style="margin:0">Checklist do dia</h2><span class="tag">No café da tarde · leva uns 5 minutos</span></div>
       <p class="tag" style="margin:6px 0 12px">Marque <b>Fez</b> só quando ela realmente fez o que a frase diz. A cor sai sozinha: <b>tudo feito = verde</b> · <b>1 ou 2 faltando = amarelo</b> · <b>3 ou mais = vermelho</b> · <b>escondeu exercício em branco = preto</b>. O que faltar vira lembrete na tela dela no dia seguinte.</p>
@@ -473,7 +458,9 @@ tr.det td{background:var(--bg);padding:12px 14px}
 
 </div>
 <script src="config.js"></script>
-<script src="painel-vida.js?v=20261231a"></script>
+<script src="indicadores.js?v=20261231b"></script>
+<script src="painel-vida.js?v=20261231b"></script>
+<script src="painel-geral.js?v=20261231b"></script>
 <script>
 (() => {
   const MATERIAS = ["Português","Matemática","PLE","Inglês","Disciplinar","Artes","Informática","Educação Física"];
@@ -554,14 +541,6 @@ tr.det td{background:var(--bg);padding:12px 14px}
     if(!any){ el.innerHTML=`<div class="empty">Ainda não há notas de ${esc(materia)} em ${year}. Registre a primeira abaixo.</div>`; return; }
     el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Notas semanais de ${esc(materia)}">${g}</svg>`;
   }
-  function sparkline(rs){
-    const s=rs.slice().sort((a,b)=>a.data<b.data?-1:1).slice(-12);
-    if(s.length<1) return "";
-    const W=200,H=42,X=i=>s.length===1?W/2:4+i/(s.length-1)*(W-8),Y=v=>4+(1-v/10)*(H-8);
-    const d=s.map((r,i)=>(i?"L":"M")+X(i).toFixed(1)+" "+Y(r.nota).toFixed(1)).join(" ");
-    const l=s[s.length-1];
-    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(7)}" y2="${Y(7)}" stroke="var(--line)" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${X(s.length-1)}" cy="${Y(l.nota)}" r="3" fill="var(--accent)"/></svg>`;
-  }
   function pearson(xs,ys){ const n=xs.length; if(n<4) return null; const mx=avg(xs),my=avg(ys); let a=0,b=0,c=0; for(let i=0;i<n;i++){ a+=(xs[i]-mx)*(ys[i]-my); b+=(xs[i]-mx)**2; c+=(ys[i]-my)**2; } return b&&c? a/Math.sqrt(b*c) : null; }
 
   function chartE0(el){
@@ -601,23 +580,14 @@ tr.det td{background:var(--bg);padding:12px 14px}
   const SER={ep:["Escola · provas e simulados","var(--prova)"], ea:["Escola · tarefas e trabalhos","var(--escola)"], cp:["Casa · provas e simulados","var(--casa-p)"], ca:["Casa · atividades e treinos","var(--casa)"]};
   function chartNotas(el, pts){
     if(!pts.length){ el.innerHTML=`<div class="empty">Ainda não há notas de ${esc(materia)}.</div>`; return; }
-    const W=760,H=300,L=36,R=16,T=14,B=34;
-    const t0=new Date(Math.min(new Date(pts[0].data+"T12:00:00").getTime(), new Date(diasAtras(28)+"T12:00:00").getTime())), t1=new Date(hoje()+"T12:00:00");
-    const X=iso=>L+(new Date(iso+"T12:00:00")-t0)/Math.max(1,t1-t0)*(W-L-R), Y=v=>T+(1-v/10)*(H-T-B);
-    let g=fundoFaixas(Y,L,W-L-R);
-    for(const v of [0,2,4,6,8,10]) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`;
-    g+=`<line x1="${L}" x2="${W-R}" y1="${Y(8.5)}" y2="${Y(8.5)}" stroke="var(--good)" stroke-dasharray="5 4" stroke-width="1.2"/><line x1="${L}" x2="${W-R}" y1="${Y(7)}" y2="${Y(7)}" stroke="var(--bad)" stroke-dasharray="5 4" stroke-width="1.2"/>`;
-    const nt=6; for(let i=0;i<=nt;i++){ const d=new Date(t0.getTime()+(t1-t0)*i/nt).toISOString().slice(0,10); g+=`<text x="${X(d)}" y="${H-12}" font-size="11" fill="var(--muted)" text-anchor="middle">${d.slice(8)}/${d.slice(5,7)}</text>`; }
-    for(const k of ["ca","cp","ea","ep"]){ const ps=pts.filter(p=>p.s===k); if(!ps.length) continue; const col=SER[k][1];
-      ps.forEach(p=>{ g+=`<circle cx="${X(p.data).toFixed(1)}" cy="${Y(p.nota).toFixed(1)}" r="${k==="ca"?3.2:4.5}" fill="${col}" fill-opacity="${k==="ca"?.35:.9}" stroke="${col}" stroke-width="1"><title>${esc(`${fmtData(p.data)} · ${SER[k][0]} · ${p.tit||""}: ${f1(p.nota)}`)}</title></circle>`; });
-      const by={}; ps.forEach(p=>{ const w=semanaDe(p.data); (by[w]=by[w]||[]).push(p.nota); });
-      const ws=Object.keys(by).sort(); if(ws.length>1){ g+=`<path d="${ws.map((w,i)=>{ const mid=new Date(w+"T12:00:00"); mid.setDate(mid.getDate()+3); const iso=mid.toISOString().slice(0,10)>hoje()?hoje():mid.toISOString().slice(0,10); return (i?"L":"M")+X(iso).toFixed(1)+" "+Y(avg(by[w])).toFixed(1); }).join(" ")}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`; }
-    }
-    el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Notas de ${esc(materia)} ao longo do tempo">${g}</svg>`;
+    const de=k=>pts.filter(p=>k.includes(p.s)).map(p=>({data:p.data,nota:p.nota})), S=k=>IND.semanas(de(k),a=>avg(a.map(x=>x.nota))).slice(-16).map(p=>Object.assign(p,{dica:`semana de ${IND.dm(p.x)}, ${p.n} nota${p.n===1?"":"s"}`}));
+    const e=S(["ep","ea"]), c=S(["cp","ca"]), sem=[...new Set(e.concat(c).map(p=>p.x))].sort(), v=(L,x)=>{ const p=L.find(q=>q.x===x); return p?f1(p.y):"–"; };
+    el.innerHTML=IND.linha([{nome:"Escola",curto:"Escola",cor:"var(--n-escola)",pts:e},{nome:"Casa",curto:"Casa",cor:"var(--n-casa)",quad:true,pts:c}],{meta:8.5,metaTxt:"meta 8,5",largura:900,altura:290,rotulo:`Notas de ${materia} por semana`})
+      +IND.numeros(["Semana de","Escola","Casa"],sem.map(x=>[IND.dm(x),v(e,x),v(c,x)]));
   }
   function chartHoras(el, rows){
     const ult=semanaDe(hoje()); const ws=[]; for(let i=7;i>=0;i--){ const d=new Date(ult+"T12:00:00"); d.setDate(d.getDate()-7*i); ws.push(d.toISOString().slice(0,10)); }
-    const cats=[["atividades","var(--casa)"],["provas","var(--casa-p)"],["videos","var(--video)"],["outros","var(--outros)"]];
+    const cats=[["atividades","#1D5FD1"],["provas","#123A8C"],["videos","var(--video)"],["outros","var(--outros)"]];
     const by={}; ws.forEach(w=>by[w]={atividades:0,provas:0,videos:0,outros:0});
     rows.forEach(r=>{ const w=semanaDe(r.data); if(by[w]) by[w][r.cat]+=r.min; });
     const tot=w=>cats.reduce((s,[c])=>s+by[w][c],0); const mx=Math.max(60, ...ws.map(tot));
@@ -662,11 +632,6 @@ tr.det td{background:var(--bg);padding:12px 14px}
     const mp=state.metas.filter(m=>m.periodo===pAtual);
     if(mp.length){ const f=mp.filter(m=>m.status==="feita").length; $("k-metas").innerHTML=`${f}<small> / ${mp.length}</small>`; $("k-metas-bar").style.width=(f/mp.length*100)+"%"; $("k-metas-foot").textContent=pAtual; }
 
-    // mini cards por matéria
-    const mats=[...new Set([...MATERIAS.slice(0,2), ...R.map(r=>r.materia)])];
-    $("minis").innerHTML = mats.map(m=>{ const rs=R.filter(r=>r.materia===m).sort((a,b)=>a.data<b.data?-1:1); const v=avg(rs.slice(-3).map(r=>r.nota));
-      return `<button class="mini" data-goto="${esc(m)}"><div class="top"><span class="name">${esc(m)}</span>${status(v)}</div><div class="top"><span class="avg num">${f1(v)}</span><span class="tag">${rs.length} nota${rs.length===1?"":"s"}</span></div>${sparkline(rs)}</button>`; }).join("");
-
     // chips
     const cnt={}; R.forEach(r=>cnt[r.materia]=(cnt[r.materia]||0)+1);
     $("chips").innerHTML = MATERIAS.map(m=>`<button class="chip" aria-pressed="${m===materia}" data-mat="${m}">${m}${cnt[m]?`<span class="n">${cnt[m]}</span>`:""}</button>`).join("");
@@ -708,8 +673,8 @@ tr.det td{background:var(--bg);padding:12px 14px}
     // histórico completo da matéria (escola + tudo o que ela fez em casa)
     const casaTodas=(extra.tentativas||[]).filter(t=>t.materia===materia && t.status!=="pendente").map(t=>({_id:t.id,_tent:true,data:t.data,tipo:(t.tipo==="prova"||t.tipo==="simulado")?"Prova (casa)":"Atividade (casa)",titulo:t.titulo,acertos:+t.pontos,total:+t.max,nota:t.status==="corrigida"?+t.nota:null,grupo:"casa",min:t.minutos}));
     const hist=state.avaliacoes.map(norm).filter(r=>r.materia===materia && r.data).concat(casaTodas).sort((a,b)=>a.data<b.data?1:-1);
-    $("t-reg").innerHTML = hist.length ? '<div class="tablewrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Título</th><th class="r">Acertos</th><th class="r">Nota</th><th></th></tr></thead><tbody>'+
-      hist.map(r=>`<tr><td class="num">${fmtData(r.data)}</td><td><span class="dot" style="background:var(--${r.grupo==="prova"?"prova":r.grupo==="casa"?(/Prova/.test(r.tipo)?"casa-p":"casa"):"escola"})"></span>${esc(r.tipo)}</td><td>${esc(r.titulo||"")}${r.obs?`<div class="tag">${esc(r.obs)}</div>`:""}${r.min?`<div class="tag">${r.min} min</div>`:""}</td><td class="r num">${r.total?`${r.acertos}/${r.total}`:"–"}</td><td class="r num">${r.nota==null?"…":f1(r.nota)}</td><td class="r">${r._tent?`<a class="lnk" href="index.html#/adulto/tentativa/${encodeURIComponent(r._id)}">Abrir</a>`:delBtn("avaliacoes",r._id)}</td></tr>`).join("")+'</tbody></table></div>'
+    $("t-reg").innerHTML = hist.length ? `<details class="mais-l"><summary>Ver as ${hist.length} notas desta matéria</summary>`+'<div class="tablewrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Título</th><th class="r">Acertos</th><th class="r">Nota</th><th></th></tr></thead><tbody>'+
+      hist.map(r=>`<tr><td class="num">${fmtData(r.data)}</td><td><span class="dot" style="background:var(--${r.grupo==="prova"?"prova":r.grupo==="casa"?(/Prova/.test(r.tipo)?"casa-p":"casa"):"escola"})"></span>${esc(r.tipo)}</td><td>${esc(r.titulo||"")}${r.obs?`<div class="tag">${esc(r.obs)}</div>`:""}${r.min?`<div class="tag">${r.min} min</div>`:""}</td><td class="r num">${r.total?`${r.acertos}/${r.total}`:"–"}</td><td class="r num">${r.nota==null?"…":f1(r.nota)}</td><td class="r">${r._tent?`<a class="lnk" href="index.html#/adulto/tentativa/${encodeURIComponent(r._id)}">Abrir</a>`:delBtn("avaliacoes",r._id)}</td></tr>`).join("")+'</tbody></table></div></details>'
       : '';
 
     // agenda da escola
@@ -721,7 +686,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
       : '<div class="empty">Nada anotado. A Isabella anota as provas e os trabalhos na aba Agenda do app dela.</div>';
 
     // Etapa 0
-    chartE0($("ch-e0")); chartE0($("ch-e0-g"));
+    chartE0($("ch-e0"));
     const ds=state.dias.slice().sort((a,b)=>a.data<b.data?1:-1).slice(0,15);
     const yn=v=>v?"✓":"–";
     $("t-dias").innerHTML = ds.length ? '<div class="tablewrap"><table><thead><tr><th>Dia</th><th>Cor</th><th>Itens feitos</th><th>Ficou devendo</th><th class="r">Branco</th><th>Recado</th><th>Quem</th><th></th></tr></thead><tbody>'+
@@ -746,8 +711,6 @@ tr.det td{background:var(--bg);padding:12px 14px}
     $("t-metas").innerHTML = ms.length ? periodos.map(p=>{ const g=ms.filter(m=>m.periodo===p).sort((a,b)=>(a.ordem||0)-(b.ordem||0)); const f=g.filter(m=>m.status==="feita").length;
       return `<div class="groupname"><span>${esc(p)}</span><span class="num" style="font-size:13px;color:var(--muted)">${f}/${g.length}</span></div><div class="metas">`+g.map(m=>`<label class="meta ${m.status==="feita"?"done":""}"><input type="checkbox" data-meta="${esc(m._id)}" ${m.status==="feita"?"checked":""}><span class="t">${esc(m.titulo)}<div class="tag">${esc(m.pilar)}</div></span>${delBtn("metas",m._id)}</label>`).join("")+'</div>'; }).join("")
       : '<div class="empty">Nenhuma meta.</div>';
-    const ab=ms.filter(m=>m.status!=="feita").sort((a,b)=>(a.ordem||0)-(b.ordem||0)).slice(0,6);
-    $("g-metas").innerHTML = ab.length ? '<div class="metas">'+ab.map(m=>`<div class="meta"><div class="t">${esc(m.titulo)}<div class="tag">${esc(m.periodo)} · ${esc(m.pilar)}</div></div></div>`).join("")+'</div>' : '<div class="empty">Nenhuma meta em aberto.</div>';
   }
 
   // ---------- eventos ----------
@@ -1235,6 +1198,12 @@ tr.det td{background:var(--bg);padding:12px 14px}
       return `<div class="mis-i">${il.emoji||""} <b>${esc(il.nome)}</b> <span class="tag">${il.de.slice(8,10)}/${il.de.slice(5,7)} a ${il.ate.slice(8,10)}/${il.ate.slice(5,7)}${est==="atual"?" · agora":""}</span> · ${ok}/${dias.length} dias completos · ${chef}</div>`; }).join("");
     el.innerHTML=`<div class="card-h"><h2>Férias em jogo</h2><span class="tag">${pausaA(h)?"❄️ pausa: a chama está congelada":"30 min por dia, de segunda a sexta"}</span></div>${linhas}<div class="tag" style="margin-top:6px">Bônus (servidor): fase perfeita +${(f.estrelas||{}).fasePerfeita||0}, baú +${(f.estrelas||{}).bau||0}, chefão +${(f.estrelas||{}).chefao||0}, Grande Chefão +${(f.estrelas||{}).grandeChefao||0}.</div>`;
   }
+  const foraDoPlano=i=>["conversa","meensina","bau"].includes(i.acao)||state.feitos.some(f=>f._id==="adiado-"+i.id&&f.acao==="descartar");
+  PAINEL_GERAL.init({hoje, state, extra:()=>extra, regs, feito:i=>statusItem(i).feito, foraDoPlano});
+  // dica ao passar o mouse ou tocar num ponto do gráfico
+  document.addEventListener("mouseover",e=>{ const t=e.target.closest&&e.target.closest("[data-tip]"); let tip=$("tip"); if(!t){ if(tip) tip.hidden=true; return; }
+    if(!tip){ tip=document.createElement("div"); tip.id="tip"; document.body.appendChild(tip); } tip.textContent=t.dataset.tip; tip.hidden=false; const r=t.getBoundingClientRect();
+    tip.style.left=Math.max(8,Math.min(innerWidth-258,r.left+r.width/2-20))+"px"; tip.style.top=Math.max(scrollY+4,r.top+scrollY-tip.offsetHeight-8)+"px"; });
   function renderHoje(){
     try{ renderFerias(); }catch(e){ console.error("ferias:",e); }
     const h=hoje(), dt=new Date(h+"T12:00:00"); $("hoje-txt").textContent=dt.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
@@ -1261,25 +1230,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
     state.lumi_alertas.filter(a=>!a.visto).sort((a,b)=>String(b.em||"").localeCompare(String(a.em||""))).slice(0,3).forEach(a=>A.push([a.gravidade==="alta"?"bad":"warn",`<b>Lumi:</b> ${esc(a.motivo||"")} <a class="lnk" href="#" data-ir="lumi">Ver</a>`]));
     const er=extra.erros||{}; if(er.devidos) A.push(["info",`${er.devidos} questão(ões) do caderno de erros para ela revisar hoje.`]);
     $("g-alertas").innerHTML=`<div class="card-h"><h2>Atenção</h2><span class="tag">${A.length?A.length+" item(ns)":"tudo em dia"}</span></div>`+(A.length?A.map(([t,x])=>`<div class="alerta"><span class="ic ${t}">${t==="info"?"i":"!"}</span><span>${x}</span></div>`).join(""):`<div class="alerta"><span class="ic good">✓</span><span>Nada pendente para os adultos.</span></div>`);
-    // onde trabalhar
-    const H=(extra.habilidades||[]).filter(x=>x.total>=2).sort((a,b)=>a.pct-b.pct).slice(0,7);
-    const porHab={}; ((extra.erros||{}).porHabilidade||[]).forEach(x=>porHab[x.habilidade]=x.ativos);
-    $("g-foco").innerHTML=`<div class="card-h"><h2>Onde precisamos trabalhar</h2><span class="tag">acerto nas atividades e provas de casa</span></div>`+
-      (H.length?H.map(x=>`<div class="foco"><span><b>${esc(x.habilidade)}</b> <span class="tag">${esc(x.materia)}${porHab[x.habilidade]?` · ${porHab[x.habilidade]} no caderno de erros`:""}</span><div class="bar" style="margin-top:4px"><i style="width:${x.pct}%;background:${x.pct>=80?"var(--good)":x.pct>=60?"var(--warn)":"var(--bad)"}"></i></div></span><span class="tag num">${x.certas}/${x.total}</span><b class="p">${x.pct}%</b></div>`).join("")
-        :'<div class="tag">Ainda há poucos dados. Depois das primeiras atividades, as habilidades mais fracas aparecem aqui.</div>');
-    // resumo da semana
-    const ini=addD(h,-((dt.getDay()+6)%7)), dias=Array.from({length:7},(_,i)=>addD(ini,i));
-    const DS=["seg","ter","qua","qui","sex","sáb","dom"];
-    const its7=dias.flatMap(d=>{ const q=state.plano.find(x=>x._id===d); return d<=h&&q?q.itens||[]:[]; }), fe7=its7.filter(i=>statusItem(i).feito).length;
-    const verdes=dias.filter(d=>{ const x=state.dias.find(y=>y.data===d); return x&&x.cor==="verde"; }).length;
-    const notas7=regs().filter(r=>r.data>=ini&&r.data<=h);
-    const r=state.recompensa;
-    $("g-semana").innerHTML=`<div class="card-h"><h2>Resumo da semana</h2><span class="tag">para os 10 minutos de domingo</span></div>
-      <div class="semdots">${dias.map((d,i)=>{ const x=state.dias.find(y=>y.data===d); return `<span><i style="background:${x?(x.folga?"var(--muted)":COR[x.cor]):"var(--line)"}"></i>${DS[i]}</span>`; }).join("")}</div>
-      <div class="kpis" style="margin:12px 0 0;grid-template-columns:repeat(3,1fr)">
-        <div class="kpi"><span class="label">Plano feito</span><span class="val num">${its7.length?Math.round(fe7/its7.length*100)+"%":"–"}</span><span class="foot">${fe7} de ${its7.length} atividades</span></div>
-        <div class="kpi"><span class="label">Dias verdes</span><span class="val num">${verdes}</span><span class="foot">${r&&r.texto?`meta ${r.meta||4} para "${esc(r.texto)}"`:"sem recompensa definida"}</span></div>
-        <div class="kpi"><span class="label">Notas na semana</span><span class="val num">${notas7.length?f1(avg(notas7.map(x=>x.nota))):"–"}</span><span class="foot">${notas7.length} nota(s)</span></div></div>`;
+    PAINEL_GERAL.render();
   }
   document.addEventListener("click", e=>{ const b=e.target.closest("[data-ir]"); if(!b) return; e.preventDefault(); show(b.dataset.ir); window.scrollTo({top:0}); });
 
@@ -1332,12 +1283,7 @@ tr.det td{background:var(--bg);padding:12px 14px}
       (er.porHabilidade.length?'<div class="tablewrap"><table><thead><tr><th>Matéria</th><th>Habilidade</th><th class="r">No caderno</th><th class="r">Vencidos</th></tr></thead><tbody>'+er.porHabilidade.map(x=>`<tr><td>${esc(x.materia)}</td><td>${esc(x.habilidade)}</td><td class="r num">${x.ativos}</td><td class="r num">${x.vencidos}</td></tr>`).join("")+'</tbody></table></div>':'<div class="empty">Vazio.</div>');
     const ultEsc=state.avaliacoes.filter(a=>!/\(casa\)/i.test(a.tipo||"")).map(a=>a.data).filter(Boolean).sort().pop();
     const dd=ultEsc?Math.round((new Date(h+"T12:00:00")-new Date(ultEsc+"T12:00:00"))/864e5):null;
-    $("g-notas").hidden = !(dd==null || dd>=5);
-    $("g-notas").innerHTML = dd==null ? "Nenhuma nota da escola lançada ainda." : `A última nota da escola foi lançada há <b>${dd} dias</b> (${fmtData(ultEsc)}). Tem prova, trabalho ou atividade corrigida nova? Lance na aba Matérias, ou pelo botão no Café da tarde.`;
     renderHoje();
-    const hp=dias.find(d=>d._id===h);
-    $("g-hoje").innerHTML = `<div class="row" style="margin-bottom:6px"><h2 style="margin:0">Estudo de hoje</h2><span class="tag">${hp?`${Math.round(pct(hp)*100)}% feito`:"sem plano hoje"}</span></div>`+
-      (hp?(hp.itens||[]).map(i=>{ const s=statusItem(i); return `<div style="padding:2px 0">${s.feito?'<span class="pill good">✓</span>':'<span class="pill na">·</span>'} ${esc(i.titulo)}${s.nota!=null?` · nota <b>${f1(+s.nota)}</b>`:''}</div>`; }).join(""):'<div class="tag">Nada planejado para hoje.</div>');
   }
   document.addEventListener("click", async e=>{ const b=e.target.closest("[data-adiar]"); if(!b) return; b.disabled=true;
     try{ await api("gravarDoc",{col:"feitos", id:"adiado-"+b.dataset.adiar, data:{data:hoje(), acao:b.dataset.acao, ate:addD(hoje(),3), quem:SESS.nome}}); await refresh(); }catch(err){ b.textContent="Erro"; } });
