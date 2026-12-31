@@ -784,3 +784,6 @@ mark.kw{background:#FFE08A;color:inherit;font-weight:700;padding:0 3px;border-ra
 .fe-ganhos,.fe-missoes{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;text-align:left}
 .fe-missoes li.ok{font-weight:700}
 @media (prefers-reduced-motion:reduce){.fe-bau .tampa,.fe-bau .brilho{transition:none}}
+/* motivo do termômetro (opcional) */
+#motivo-c button.sel{border-color:var(--accent,#2F55C9);background:#EEF2FD;font-weight:700}
+#motivo-c input{width:100%}

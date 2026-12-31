@@ -407,8 +407,10 @@ function itensDoDia(d, dia) {
 const descartado = (d, it) => { const a = (d.feitosInfo || {})["adiado-" + it.id]; return !!(a && a.acao === "descartar"); };
 function avaliacaoDe(d, dia) { return (d.diario || []).find(x => x.data === dia) || null; }
 // ok | falhou | pendente | neutro
+// nas férias o Me ensina não é opcional: o dia só fecha a chama com ele feito (a pergunta 💛 pode ser "prefiro não falar")
+const contaNaChama = (d, dia) => it => !foraManha(it) || (it.acao === "meensina" && emFerias(d, dia));
 function statusDia(d, dia) {
-  const h = d.hoje || hoje(), its = itensDoDia(d, dia).filter(it => !descartado(d, it) && !foraManha(it));
+  const h = d.hoje || hoje(), its = itensDoDia(d, dia).filter(it => !descartado(d, it) && contaNaChama(d, dia)(it));
   const av = avaliacaoDe(d, dia);
   if (!its.length || (av && av.folga) || pausaDe(d, dia)) return "neutro"; // pausa das férias: a chama fica congelada
   const ok = its.every(it => { const f = dataFeito(d, it); return f && f <= dia; });
@@ -1315,8 +1317,21 @@ function cardEstrelas(d) {
 }
 const HUMORES = [["animada", "😄", "Animada"], ["bem", "🙂", "Bem"], ["maisoumenos", "😐", "Mais ou menos"], ["triste", "😟", "Triste ou preocupada"], ["irritada", "😠", "Irritada"]];
 let humorSel = null;
+// depois do termômetro: "quer me contar o motivo?" (opcional, com "agora não"). Vai para os adultos e para o Lumi.
+const MOTIVOS = [["familia", "👨‍👩‍👧 Família"], ["amigos", "🧒 Amigos"], ["brincar", "🎈 Brincadeira"], ["lua", "🐱 A Lua"], ["sono", "😴 Sono"], ["corpo", "🤒 Corpo (dor, fome)"], ["saudade", "🫂 Saudade"], ["medo", "😨 Medo"], ["estudos", "📚 Estudos"], ["outra", "💭 Outra coisa"]];
+let motivoSel = new Set();
+function cardMotivo(d) {
+  const h = d.humorHoje; if (!h || h.motivoVisto || sess.papel === "adulto") return "";
+  const bom = h.humor === "animada" || h.humor === "bem";
+  return `<section class="panel stack humor-c" id="motivo-c"><h3 style="margin:0">${bom ? "Que bom! O que deixou você assim?" : "Quer me contar o motivo?"}</h3>
+    <span class="muted small">Se quiser. Pode tocar em mais de um. O Nycolas e a Graziela leem, para cuidar de você.</span>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${MOTIVOS.map(([k, t]) => `<button type="button" class="ghost mini ${motivoSel.has(k) ? "sel" : ""}" data-motivo="${k}" aria-pressed="${motivoSel.has(k)}">${t}</button>`).join("")}</div>
+    <input id="motivo-txt" maxlength="400" placeholder="Se quiser, escreva aqui (opcional)">
+    <div class="row between"><button type="button" class="ghost" data-motivo-fim="nao">Agora não</button><button type="button" data-motivo-fim="ok">Pronto</button></div></section>`;
+}
 function cardHumor(d) {
-  if (d.humorHoje || sess.papel === "adulto") return "";
+  if (d.humorHoje) return cardMotivo(d);
+  if (sess.papel === "adulto") return "";
   return `<section class="panel stack humor-c"><h3 style="margin:0">Como você está chegando hoje?</h3>
     <div class="humor-ops">${HUMORES.map(([k, e, t]) => `<button type="button" class="humor-op ${humorSel === k ? "sel" : ""}" data-humor="${k}"><span>${e}</span><small>${t}</small></button>`).join("")}</div>
     ${humorSel ? `<span class="small">E a sua energia?</span><div class="row" style="gap:8px;flex-wrap:wrap">${[["cansada", "🪫 Cansada"], ["normal", "🔋 Normal"], ["eletrica", "⚡ Elétrica"]].map(([k, t]) => `<button type="button" class="ghost" data-energia="${k}">${t}</button>`).join("")}</div>` : ""}</section>`;
@@ -1530,9 +1545,18 @@ function ligarAluna(d) {
     if (b.dataset.resg) { resgArmado = null; return exec("bancoResgatar", { item: b.dataset.resg }, "Pedido feito! Um adulto vai combinar a entrega.", b); }
     if (b.dataset.notaEnv) { return exec("notaEnviar", { materia: $("#nb-mat").value, tipo: $("#nb-tipo").value, titulo: $("#nb-tit").value, nota: $("#nb-nota").value, data: $("#nb-data").value }, "Enviada! Um adulto vai conferir.", b); }
     if (b.dataset.humor) { humorSel = b.dataset.humor; render(); return; }
+    if (b.dataset.motivo) { const k = b.dataset.motivo; motivoSel.has(k) ? motivoSel.delete(k) : motivoSel.add(k); b.classList.toggle("sel", motivoSel.has(k)); b.setAttribute("aria-pressed", motivoSel.has(k)); return; }
+    if (b.dataset.motivoFim) {
+      const nao = b.dataset.motivoFim === "nao", txt = (($("#motivo-txt") || {}).value || "").trim(); b.disabled = true;
+      api("humorMotivo", nao ? { agoraNao: true } : { motivos: [...motivoSel], texto: txt }).then(() => {
+        const contou = !nao && (motivoSel.size || txt); motivoSel = new Set(); cache.aluna = null; render();
+        toast(contou ? "Obrigada por me contar! 💛" : "Tudo bem!"); lumiEvento("humor"); // o Lumi acolhe uma vez, já sabendo o motivo
+      }).catch(err => { b.disabled = false; toast(err.message); });
+      return;
+    }
     if (b.dataset.energia) {
       const h = humorSel, en = b.dataset.energia; b.disabled = true;
-      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); lumiEvento("humor"); }).catch(err => toast(err.message));
+      const salvarH = respirou => api("registrarHumor", { humor: h, energia: en, respirou }).then(() => { humorSel = null; cache.aluna = null; render(); }).catch(err => toast(err.message));
       if (h === "triste" || h === "irritada") { toast("Obrigada por contar. Antes de começar, 1 minuto de respiração."); respiracao(ok => salvarH(ok)); }
       else salvarH(false);
       return;
@@ -2439,8 +2463,13 @@ async function telaMeEnsina(itemId) {
     corpo.innerHTML = `<a class="btn" href="${volta}">Voltar</a>`; return;
   }
   L.estado("oi");
-  // Me ensina da aula: uma pergunta aberta (ela conta o que aprendeu) e o Lumi pede outra explicação de uma parte
-  const perguntas = [{ n: 0, p: "O que você aprendeu na aula hoje?" }], feitas = {};
+  // Me ensina da aula: uma pergunta aberta (ela conta o que aprendeu) e o Lumi pede outra explicação de uma parte.
+  // Nas férias não tem aula: valem as perguntas do plano (explicar o jogo do dia, com nota, e a pergunta 💛, sem nota).
+  const plano = !!dados.ferias && (dados.perguntas || []).length > 0;
+  const perguntas = plano ? dados.perguntas : [{ n: 0, p: "O que você aprendeu na aula hoje?" }], feitas = plano ? (dados.feitas || {}) : {};
+  const modoQ = x => x && x.tipo === "coracao" ? "coracao" : plano ? "plano" : "aula";
+  const ehCor = () => modoQ(q()) === "coracao";
+  const pTxt = x => String(x.p || "").replace(/^💛\s*/, "");
   const st = { i: -1, fase: "intro", texto: "", interim: "", rec: null, ouvindo: false, semVoz: !SR, refez: 0, faseT0: 0, qT0: 0, ultFala: 0, timer: null, seg: null, fala1: "", res: [], erro: "" };
   const q = () => perguntas[st.i];
   const lim = () => (st.seg ? LIM_SEG : LIM);
@@ -2483,11 +2512,13 @@ async function telaMeEnsina(itemId) {
       L.diz(fraseFim()); return;
     }
     st.fase = "pergunta"; st.qT0 = Date.now(); desenha(); L.estado("oi");
-    L.diz(`<span class="lb-k">${perguntas.length > 1 ? `Pergunta ${i + 1} de ${perguntas.length}` : "Me ensina"}</span>${esc(q().p)}`, irPensar, `${i ? "Agora a próxima. " : ""}${q().p}`);
+    L.diz(`<span class="lb-k">${ehCor() ? "💛 Do coração" : perguntas.length > 1 ? `Pergunta ${i + 1} de ${perguntas.length}` : "Me ensina"}</span>${esc(pTxt(q()))}`, irPensar, `${ehCor() ? "Agora uma pergunta do coração. Não tem resposta certa. " : i ? "Agora a próxima. " : ""}${pTxt(q())}`);
   }
   function irPensar() {
     st.fase = "pensar"; st.faseT0 = Date.now(); desenha(); L.estado("pensando");
-    L.diz("Lembre da aula: o que a professora explicou? O que você aprendeu? Pense um pouquinho. Eu espero!", null, "Lembre da aula. Pode pensar, eu espero.");
+    if (ehCor()) L.diz("Pode pensar com calma. Se hoje você não quiser falar, tudo bem também.", null, "Pode pensar com calma. Se hoje você não quiser falar, tudo bem também.");
+    else if (plano) L.diz("Lembre do jogo de hoje. Explique como se eu não soubesse nada, com o porquê. Pense um pouquinho. Eu espero!", null, "Lembre do jogo de hoje. Pode pensar, eu espero.");
+    else L.diz("Lembre da aula: o que a professora explicou? O que você aprendeu? Pense um pouquinho. Eu espero!", null, "Lembre da aula. Pode pensar, eu espero.");
   }
   function irFalar() {
     st.texto = ""; st.interim = "";
@@ -2510,10 +2541,11 @@ async function telaMeEnsina(itemId) {
   }
   async function enviar() {
     const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
-    if (contaPalavras(texto) < 2) { L.boing(); L.diz("Explique com pelo menos uma frase, tá?"); return; }
+    if (contaPalavras(texto) < 2 && !ehCor()) { L.boing(); L.diz("Explique com pelo menos uma frase, tá?"); return; }
+    if (ehCor()) return coracao(texto, contaPalavras(texto) < 1);
     L.calar(); st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("pensando");
     L.diz("Hmm... deixa eu pensar na sua explicação.");
-    const corpoReq = { acao: "avaliar", modo: "aula", n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    const corpoReq = { acao: "avaliar", modo: modoQ(q()), n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
     if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
     try {
       const r = await chamaMeEnsina(corpoReq);
@@ -2536,22 +2568,37 @@ async function telaMeEnsina(itemId) {
     }
   }
   // ela disse que não sabe: o Lumi aceita, guarda a dúvida para os adultos e termina, sem nota e sem repetir
+  // pergunta 💛: sem nota. O Lumi acolhe numa frase; "prefiro não falar hoje" também vale
+  async function coracao(texto, pulou) {
+    pararRec(); L.calar(); st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("oi");
+    if (!pulou) L.diz("Obrigado por me contar.");
+    let r = null;
+    try { r = await chamaMeEnsina({ acao: "avaliar", modo: "coracao", n: q().n, fala: pulou ? "" : texto, pulou, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) }); }
+    catch (e) { st.erro = e.message; st.texto = texto; irRevisar(); L.diz(sess.papel === "adulto" ? "Algo deu errado. O motivo está aqui embaixo." : esc(e.message)); return; }
+    st.res[st.i] = { coracao: true, pulou, teste: !!r.teste, acolhimento: r.acolhimento };
+    if (!r.teste) cache.aluna = null;
+    st.fase = "resultado"; desenha(); L.estado("feliz");
+    L.diz(esc(r.acolhimento), null, r.acolhimento);
+  }
   async function naoSei() {
+    if (ehCor()) return coracao("", true);
     pararRec(); L.calar();
     const texto = (($("#cv-edit") || {}).value || st.texto || "").trim();
     st.fase = "avaliando"; st.erro = ""; desenha(); L.estado("oi");
-    const corpoReq = { acao: "avaliar", modo: "aula", naoSei: true, n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
+    const corpoReq = { acao: "avaliar", modo: modoQ(q()), naoSei: true, n: q().n, voz: !st.semVoz, segundos: Math.round((Date.now() - st.qT0) / 1000) };
     if (st.seg) { corpoReq.fala = st.fala1; corpoReq.seguimento = { pergunta: st.seg, fala: texto }; } else corpoReq.fala = texto;
     let r = null;
     try { r = await chamaMeEnsina(corpoReq); } catch (e) { if (sess.papel === "adulto") toast(e.message); }
     st.res[st.i] = { naoSoube: true, teste: !!(r && r.teste), guardado: !!(r && r.gravado) };
     if (r && !r.teste) cache.aluna = null;
+    const fala = "Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!";
+    // no plano das férias ainda vem a pergunta 💛: segue para ela
+    if (plano && st.i + 1 < perguntas.length) { st.fase = "resultado"; desenha(); L.estado("oi"); L.diz(fala, null, fala); return; }
     st.fase = "fim"; desenha(); L.estado("feliz");
-    L.diz("Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!",
-      null, "Tudo bem não saber! Isso é muito importante. Vou contar para os adultos, e vocês vão ver essa parte juntos. Obrigado por ser sincera!");
+    L.diz(fala, null, fala);
   }
   function fraseFim() {
-    const ns = st.res.filter(r => r && !r.naoSoube).map(r => r.nota);
+    const ns = st.res.filter(r => r && !r.naoSoube && !r.coracao).map(r => r.nota);
     return ns.length ? `Pronto! Você me ensinou ${ns.length === 1 ? "uma coisa" : (["", "", "duas", "três", "quatro", "cinco"][ns.length] || ns.length) + " coisas"} hoje. Ensinar é o melhor jeito de aprender. Obrigado, ${nome || "professora"}!` : "Pronto! Até a próxima!";
   }
   function corpoHtml() {
@@ -2568,33 +2615,34 @@ async function telaMeEnsina(itemId) {
     }
     if (st.fase === "fim") {
       const rs = st.res.filter(Boolean);
-      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>${st.res[k].naoSoube ? "Você disse que não sabia. Tudo bem!" : `Nota ${st.res[k].nota} de 10`}</b></div>` : "").join("")}</div>` : ""}
+      return `${rs.length ? `<div class="stack">${perguntas.map((p, k) => st.res[k] ? `<div class="panel stack" style="text-align:left"><span class="muted small">${esc(p.p)}</span><b>${st.res[k].coracao ? (st.res[k].pulou ? "Hoje você preferiu não falar. Tudo bem!" : "💛 Obrigado por contar.") : st.res[k].naoSoube ? "Você disse que não sabia. Tudo bem!" : `Nota ${st.res[k].nota} de 10`}</b></div>` : "").join("")}</div>` : ""}
       ${rs.some(r => r.teste) ? `<p class="muted small">Teste do adulto: nada foi guardado.</p>` : rs.some(r => r.naoSoube && !r.guardado) ? `<p class="muted small">Conte para um adulto qual parte você não soube.</p>` : rs.length ? `<p class="muted small">${ico("check", 16)} Guardado. Os adultos veem no painel.</p>` : ""}
       <a class="btn" href="${volta}">Voltar para o Hoje</a>`;
     }
-    const topo = `<div class="row between"><span class="mom" style="--mm:#2F7D4F">${n > 1 ? `Pergunta ${st.i + 1} de ${n}` : "Me ensina"}${st.seg ? " · de outro jeito" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
+    const naoTxt = ehCor() ? "Prefiro não falar hoje" : "Não sei responder";
+    const topo = `<div class="row between"><span class="mom" style="--mm:${ehCor() ? "#C2416B" : "#2F7D4F"}">${ehCor() ? "💛 Do coração" : n > 1 ? `Pergunta ${st.i + 1} de ${n}` : "Me ensina"}${st.seg ? " · de outro jeito" : ""}</span><button class="ouvir mini ghost" id="me-ouvir" type="button">${ico("som", 14)} Ouvir a pergunta</button></div>`;
     if (st.fase === "pergunta" || st.fase === "ouvir" || st.fase === "seguir") return `${topo}<p class="muted small me-dica">${st.fase === "ouvir" ? "Já vou começar a ouvir..." : "O Lumi está falando. Escute com atenção."}</p>
       <div class="row" style="justify-content:center"><button class="ghost" id="me-pular">${st.fase === "pergunta" ? "Já entendi" : "Pular a fala"}</button></div>`;
     if (st.fase === "pensar") { const restP = Math.max(0, PENSE - decorrido()); return `${topo}<div class="cv-relogio">${restP}</div>
       <button disabled>${st.semVoz ? "Escrever" : "Falar"} libera em ${restP}s</button>
-      <div class="row" style="justify-content:center"><button class="ghost" id="me-naosei">Não sei responder</button></div>`; }
+      <div class="row" style="justify-content:center"><button class="ghost" id="me-naosei">${naoTxt}</button></div>`; }
     if (st.fase === "falar") return `${topo}
       <div class="cv-gravando"><span class="cv-ponto"></span> O Lumi está ouvindo... <b>${fmt(Math.max(0, lim() - decorrido()))}</b></div>
       <div class="cv-txt" id="cv-txt"></div>
-      <div class="row between"><button class="ghost" id="me-naosei">Não sei responder</button><button id="me-parar">Terminei de explicar</button></div>`;
+      <div class="row between"><button class="ghost" id="me-naosei">${naoTxt}</button><button id="me-parar">Terminei de explicar</button></div>`;
     if (st.fase === "avaliando") return `${topo}<p class="muted small me-dica">O Lumi está lendo a sua explicação...</p>`;
     if (st.fase === "resultado") {
-      const r = st.res[st.i], ult = st.i + 1 >= n;
-      return `${topo}${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}
+      const r = st.res[st.i] || {}, ult = st.i + 1 >= n;
+      return `${topo}${r.teste ? `<p class="muted small">Teste do adulto: não foi guardado.</p>` : ""}${r.coracao && !r.teste ? `<p class="muted small">💛 Guardado com carinho. O Nycolas e a Graziela podem ler.</p>` : ""}
       <div class="row between"><button class="ghost" id="me-ouvir-dev">${ico("som", 16)} Ouvir de novo</button><button id="me-prox">${ult ? "Terminar" : "Próxima"}</button></div>`;
     }
     // revisar
     return `${topo}
-      ${st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
+      ${ehCor() ? `<p class="muted small">${st.semVoz ? "Escreva do seu jeito. Não tem resposta certa:" : "Foi isso que o Lumi entendeu. Corrija o que saiu errado:"}</p>` : st.semVoz ? `<p class="muted small">Escreva a sua explicação, com o porquê de cada passo:</p>` : `<p class="muted small">Foi isso que o Lumi entendeu. Corrija o que saiu errado:</p>`}
       <textarea id="cv-edit" class="cv-edit" rows="5" placeholder="Sua explicação...">${esc(st.texto.trim())}</textarea>
       ${st.erro && sess.papel === "adulto" ? `<p class="aviso-cv">${esc(st.erro)}</p>` : ""}
       <div class="row between">${!st.semVoz && st.refez < 1 && !st.erro ? `<button class="ghost" id="me-refazer">Falar de novo</button>` : "<span></span>"}<button id="me-enviar">${st.erro ? "Tentar de novo" : "Pronto, pode ver"}</button></div>
-      <div class="row" style="justify-content:center">${st.erro ? `<a class="btn ghost" href="${volta}">Deixar para depois</a>` : ""}<button class="ghost" id="me-naosei">Não sei responder</button></div>`;
+      <div class="row" style="justify-content:center">${st.erro ? `<a class="btn ghost" href="${volta}">Deixar para depois</a>` : ""}<button class="ghost" id="me-naosei">${naoTxt}</button></div>`;
   }
   function desenha() { corpo.innerHTML = corpoHtml(); if (st.fase === "falar") mostraTexto(); }
   st.timer = setInterval(() => {
@@ -2620,18 +2668,24 @@ async function telaMeEnsina(itemId) {
   corpo.onclick = e => {
     const id = e.target.closest && e.target.closest("button") ? e.target.closest("button").id : "";
     if (id === "me-ir") abrir(0);
-    if (id === "me-ouvir") { if (st.ouvindo) return; L.diz(st.seg ? `Me explica de outro jeito: <b>${esc(st.seg)}</b>` : esc(q().p), null, st.seg || q().p); }
+    if (id === "me-ouvir") { if (st.ouvindo) return; L.diz(st.seg ? `Me explica de outro jeito: <b>${esc(st.seg)}</b>` : esc(pTxt(q())), null, st.seg || pTxt(q())); }
     if (id === "me-pular") { L.calar(); if (st.fase === "pergunta") irPensar(); else if (st.fase === "seguir") irFalar(); else if (st.fase === "ouvir") { st.fase = "falar"; st.faseT0 = Date.now(); desenha(); L.estado("ouvindo"); iniciarRec(); } }
     if (id === "me-parar") terminouDeFalar(false);
     if (id === "me-refazer") { st.refez++; st.erro = ""; irFalar(); }
     if (id === "me-enviar") enviar();
     if (id === "me-naosei") naoSei();
-    if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, `Nota ${r.nota} de 10. ${r.devolutiva}`); }
+    if (id === "me-ouvir-dev") { const r = st.res[st.i]; L.diz(L.txt, null, r.coracao ? r.acolhimento : `Nota ${r.nota} de 10. ${r.devolutiva}`); }
     if (id === "me-prox") abrir(st.i + 1);
   };
   desenha();
   if (!perguntas.length) { L.diz("Hoje não tem pergunta do Me ensina no plano. Até amanhã!"); return; }
   const n = perguntas.length;
+  if (plano) {
+    const temCor = perguntas.some(x => x.tipo === "coracao");
+    L.diz(`Oi${nome ? ", " + nome : ""}! Hoje você vai me <b>ensinar o jogo do dia</b>, com o porquê.${temCor ? " No fim tem uma <b>pergunta do coração</b> 💛, sem nota e sem resposta certa." : ""} Quando estiver pronta, toque em <b>Vamos!</b>`,
+      null, `Oi${nome ? ", " + nome : ""}! Hoje você vai me ensinar o jogo do dia, com o porquê.${temCor ? " No fim tem uma pergunta do coração, sem nota e sem resposta certa." : ""} Quando estiver pronta, toque em vamos.`);
+    return;
+  }
   L.diz(`Oi${nome ? ", " + nome : ""}! Eu sou o <b>Lumi</b>. Hoje você vai me contar <b>o que aprendeu na aula</b>, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem: é só tocar em <b>Não sei responder</b>. Quando estiver pronta, toque em <b>Vamos!</b>`,
     null, `Oi${nome ? ", " + nome : ""}! Eu sou o Lumi. Hoje você vai me contar o que aprendeu na aula, com as suas palavras. Depois eu escolho uma parte e peço para você me explicar de outro jeito. Se não souber, tudo bem, é só tocar em não sei responder. Quando estiver pronta, toque em vamos.`);
 }

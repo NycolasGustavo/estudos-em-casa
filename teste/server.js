@@ -26,6 +26,7 @@ vm.runInContext(`DOCS.avaliacoes['a1']={data:'2026-10-07',materia:'Português',t
 if(process.env.HOJE) vm.runInContext(`hoje_=function(){return '${process.env.HOJE}'}`,ctx);
 {const pj=path.join(__dirname,'../conteudo/saida/plano.json'); if(fs.existsSync(pj)) JSON.parse(fs.readFileSync(pj,'utf8')).forEach(d=>{ctx.__d=d; vm.runInContext('DOCS.plano[__d.id]=__d.data',ctx);});}
 sheets.Diario.appendRow(['2026-10-14','verde',true,true,true,true,0,0,'']);
+const meMock={chamadas:[]};
 const lumiMock={apresentou:process.env.LUMI_APRESENTOU==='1',chamadas:[],respostas:null};
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 http.createServer((req,res)=>{
@@ -40,6 +41,19 @@ http.createServer((req,res)=>{
    out={ok:true,fala:j.gatilho?'Oi! Vamos começar o dia?':prova?'Vamos pensar juntas: o que a pergunta está pedindo?':/agora/i.test(j.fala||'')?'Agora é hora de revisar os erros. Quer abrir?':'Que pergunta legal! O que você acha?',estado:prova?'pensando':'oi',acao:/agora/i.test(j.fala||'')&&!prova?{tipo:'abrir',destino:'revisar'}:{tipo:'nenhuma',destino:''}};}
   else out={ok:false,erro:'Ação desconhecida.'};
   res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});res.end(JSON.stringify(out));});return;}
+ // imita a função avaliar-meensina: perguntas do plano (férias) e avaliação fixa; a pergunta 💛 grava no registro emocional
+ if(req.url==='/functions/v1/avaliar-meensina'&&req.method==='POST'){let b='';req.on('data',c=>b+=c);req.on('end',()=>{const j=JSON.parse(b||'{}');let out;
+  const h=vm.runInContext('hoje_()',ctx), pl=vm.runInContext(`DOCS.plano['${h}']||null`,ctx), fer=vm.runInContext(`DOCS.ferias['2026-2027']||null`,ctx);
+  const ps=((pl&&pl.meEnsina)||[]).map((m,n)=>({n,p:m.p,tipo:/^💛/.test(m.p)?'coracao':'explicar'}));
+  meMock.chamadas.push(j);
+  if(j.acao==='perguntas') out={ok:true,dia:h,item:h+'-meensina',ferias:!!(fer&&h>=fer.inicio&&h<=fer.fim),perguntas:ps,feitas:{},chave:true};
+  else if(j.modo==='coracao'){ctx.__r={pergunta:(ps[j.n]||{}).p,fala:j.fala||'',pulou:!!j.pulou,acolhimento:'Obrigado por me contar.',tom:j.pulou?'':'feliz'.replace('feliz','alegre'),temas:j.pulou?[]:['brincar']};
+   vm.runInContext(`DOCS.emocional['${h}']=Object.assign({data:'${h}'},DOCS.emocional['${h}']||{},{coracao:__r});DOCS.feitos['${h}-meensina']={data:'${h}'}`,ctx);
+   out={ok:true,final:true,coracao:true,pulou:!!j.pulou,acolhimento:j.pulou?'Tudo bem! Quando quiser contar, eu e os adultos estamos aqui.':'Obrigado por me contar.'};}
+  else if(j.naoSei) out={ok:true,final:true,naoSoube:true};
+  else out={ok:true,final:true,nota:8,criterios:{conceito:3,porque:2,vocabulario:2,resultado:1},devolutiva:'Boa explicação!'};
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(out));});return;}
+ if(req.url==='/__me'){res.end(JSON.stringify(meMock));return;}
  if(req.url==='/__lumi'){res.end(JSON.stringify(lumiMock));return;}
  if(req.url==='/__dump'){res.end(JSON.stringify({Tentativas:sheets.Tentativas.rows,Respostas:sheets.Respostas.rows.length,mails:mails.length}));return;}
  let f=req.url.split('?')[0]; if(f==='/')f='/index.html';
