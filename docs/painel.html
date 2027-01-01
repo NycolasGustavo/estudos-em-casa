@@ -436,6 +436,7 @@ h3,.kpi .label,th{text-transform:none;letter-spacing:0;font-size:14px}.kpi .foot
   <section data-pane="lumi" class="stack" hidden>
     <div class="notice">O <b>Lumi</b> é o copiloto de estudos da Isabella: uma esfera de luz no canto de todas as telas do app. Ela fala ou escreve, e ele responde por voz usando o plano do dia, a rotina, os erros, o humor e o que lembra das conversas. Nas provas ele só dá pistas e marca que ajudou. Aqui ficam os avisos dele, as conversas, o que ele lembra dela e os ajustes. <a class="lnk" href="index.html#/aluna/hoje">Testar o Lumi</a> · <a class="lnk" href="index.html#/lumi-oi">Ver a apresentação</a> (no login do adulto nada é gravado).</div>
     <div class="panel" id="lu-alertas"></div>
+    <div class="panel" id="lu-obs"></div>
     <div class="grid2"><div class="panel" id="lu-config"></div><div class="panel" id="lu-mem"></div></div>
     <div class="panel" id="lu-aval"></div>
     <div id="lu-conv" class="stack"></div>
@@ -461,6 +462,7 @@ h3,.kpi .label,th{text-transform:none;letter-spacing:0;font-size:14px}.kpi .foot
 <script src="indicadores.js?v=20261231b"></script>
 <script src="painel-vida.js?v=20261231b"></script>
 <script src="painel-geral.js?v=20261231b"></script>
+<script src="obsidian.js?v=20270101"></script>
 <script>
 (() => {
   const MATERIAS = ["Português","Matemática","PLE","Inglês","Disciplinar","Artes","Informática","Educação Física"];
@@ -855,7 +857,7 @@ h3,.kpi .label,th{text-transform:none;letter-spacing:0;font-size:14px}.kpi .foot
     const [d,p,lc]=await Promise.all([api("docs"), api("painelAdulto"), api("lumiConversas",{dias:14}).catch(()=>[])]);
     extra=p; lumiConv=Array.isArray(lc)?lc:[];
     Object.keys(listeners).forEach(c=>listeners[c].forEach(fn=>fn({docs:(d[c]||[]).map(x=>{ const o={...x}; delete o._id; return {id:x._id, data:()=>o}; })})));
-    renderProvas(); renderBanco(); renderConversas(); renderLumi(); renderCoracao(); PAINEL_VIDA.dados(d);
+    renderProvas(); renderBanco(); renderConversas(); renderLumi(); renderCoracao(); PAINEL_VIDA.dados(d); OBSIDIAN.sincroniza();
   }
   db = { collection(col){ return {
     onSnapshot(fn){ (listeners[col]=listeners[col]||[]).push(fn); return ()=>{}; },
@@ -1301,7 +1303,7 @@ h3,.kpi .label,th{text-transform:none;letter-spacing:0;font-size:14px}.kpi .foot
   PAINEL_VIDA.init({api, refresh, hoje, nome:()=>SESS.nome, extra:()=>extra||{}, del:delBtn});
   render();
   Object.keys(state).forEach(col=> db.collection(col).onSnapshot(s=>{ let L=s.docs.map(d=>({...d.data(), _id:d.id})); if(col==="metas"){ state.recompensa=L.find(x=>x._id==="recompensa")||null; L=L.filter(x=>x._id!=="recompensa"); } state[col]=L; }));
-  refresh().then(()=>{ $("status").textContent=SESS.nome+" · dados sincronizados"; vcCarregar(); }).catch(e=>{ $("status").textContent="Erro ao carregar"; $("offline").hidden=false; });
+  refresh().then(()=>{ $("status").textContent=SESS.nome+" · dados sincronizados"; vcCarregar(); OBSIDIAN.init({api}); }).catch(e=>{ $("status").textContent="Erro ao carregar"; $("offline").hidden=false; });
 })();
 </script>
 </body>
