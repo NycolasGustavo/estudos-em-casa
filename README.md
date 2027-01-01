@@ -23,6 +23,8 @@ notas recentes, deveres e o que lembra das conversas anteriores.
   No máximo uma fala a cada 15 minutos, nunca durante prova nem no horário de silêncio.
 - **Primeira vez:** uma apresentação guiada (`#/lumi-oi`) explica o que ele faz, testa o microfone e faz 4 perguntas que viram memória.
 - **Adultos:** aba **Lumi** no painel com avisos (alertas), conversas por dia, o que ele lembra (dá para apagar) e ajustes. No login do adulto, nada do Lumi é gravado.
+- **Obsidian:** na aba Lumi do painel, "Conectar pasta do cofre" grava as anotações dele em `Projects/Projeto LifeOS/Isa`, em notas ligadas a partir de `Isa.md`
+  (`docs/obsidian.js`; só Chrome/Edge no computador). Vai do navegador direto para o disco e atualiza a cada abertura do painel; o que a pessoa escreve fora do trecho automático é preservado.
 - Banco: coleções `lumi_conversas`, `lumi_memoria`, `lumi_alertas` e `lumi_config` em `app.docs`; funções `public.ia_contexto_lumi`, `public.ia_gravar_lumi` e `public.ia_lumi_apresentacao` (só a service role executa).
 - **v2 (tutor):** escada de ajuda por questão (ler junto → imaginar → um passo → exemplo parecido com outros números → fazer junto → deixar para um adulto),
   só a questão em foco vai para a IA, avisos não se repetem e as falas dela ficam marcadas (entendeu, travou, chutou…).
@@ -50,5 +52,6 @@ Um gatilho numera as questões e preenche título, matéria e datas a partir do 
 node teste/server.js            # http://localhost:8787  (PIN aluna 1111, adulto 9999)
 NODE_PATH=$(npm root -g) node teste/e2e.js
 NODE_PATH=$(npm root -g) node teste/e2e-lumi.js                 # Lumi: apresentação, esfera do canto, conversa
+NODE_PATH=$(npm root -g) node teste/e2e-obsidian.js             # Obsidian: notas gravadas na pasta do cofre
 node --experimental-strip-types --test teste/lumi-logica.test.mjs  # lógica do Lumi (sem rede)
 ```
